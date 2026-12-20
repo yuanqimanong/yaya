@@ -78,9 +78,9 @@
       "summary": "输出可复用风格指令及小例子；不迁移样稿身份与事实，保存需 --save。",
       "scope": "style-instructions",
       "delivery": "style-card",
-      "options": ["domain", "audience", "tone", "lang", "file", "save"],
+      "options": ["domain", "audience", "tone", "lang", "file", "base", "save"],
       "references": ["references/style-learning.md"],
-      "examples": ["yaya style --file sample.md", "yaya style --file sample.md --save team-style.md"]
+      "examples": ["yaya style --file sample.md", "yaya style --file sample.md --save team-style.md", "yaya style --base team-style.md --file feedback.md --save team-style-v2.md"]
     },
     "origin": {
       "title": "审阅作者来源",
@@ -93,7 +93,7 @@
     }
   },
   "options": {
-    "rule": {"help": "只运行指定字面规则，可重复；不填则运行该语言全部规则", "repeat": true, "choices": ["en-empty-opener", "en-hype", "en-stock-close", "en-light-verb", "zh-empty-opener", "zh-light-verb", "zh-hype", "zh-stock-close"]},
+    "rule": {"help": "只运行指定字面规则，可重复；不填则运行该语言全部规则", "repeat": true},
     "source": {"help": "用于核对的证据文件，可重复；与 --file 待核对材料分开，均只读", "metavar": "PATH", "repeat": true},
     "style": {"help": "选用已保存的风格卡；仅调整表达，不修改风格卡或扩大任务范围", "metavar": "PATH"},
     "literal": {"help": "原稿中必须原样保留的术语或标识符，可重复；仅用于 prose", "metavar": "TEXT", "repeat": true},
@@ -110,6 +110,7 @@
     "write": {"help": "由宿主修改指定输入文件；需同时给 --file", "flag": true},
     "scope": {"help": "注释对象，默认 comments；docstrings 仍需明确节点", "choices": ["comments", "docstrings"], "default": "comments"},
     "target": {"help": "提示词措辞、下游回答风格或两者；默认 wording", "choices": ["wording", "output", "both"], "default": "wording"},
+    "base": {"help": "仅在生成新版风格卡时读取的旧卡，保留原文件", "metavar": "PATH"},
     "save": {"help": "将风格卡保存到指定路径；不覆盖已有文件", "metavar": "PATH"}
   },
   "domains": {

@@ -2,9 +2,21 @@
 
 [English](README.en.md) · [完整用法](docs/usage.md) · [安装与更新](INSTALL.md)
 
-Yaya 是装在 AI 助手里使用的写作编辑 Skill。它可以去 AI 味、润色文档、核对事实、整理代码注释、优化提示词、学习样稿风格，也能判断一段文字有没有 AI 写作的迹象。
+Yaya 是装在 AI 助手里使用的写作编辑 Skill。它可以去 AI 味、润色文档、核对事实、整理代码注释、优化提示词、学习样稿风格。明确询问写作来源时，它还会审阅正文和你提供的写作记录。
 
-改稿由你正在用的 AI 助手完成，本地 Python 工具只负责解析命令、扫描措辞和检查受保护的内容，不需要另配模型账号、API Key 或后台服务。当前版本为 **1.0.0**，源码在 `main` 分支，尚未发布 GitHub Release。
+当前工作区核心版本为 **1.3.0**。改稿由你正在用的 AI 助手完成，本地 Python 工具负责规划任务、扫描措辞和检查受保护的内容，不需要另配模型账号、API Key 或后台服务。
+
+## 自动选择编辑方式
+
+直接说想改什么，Yaya 根据任务和材料决定加载哪些指导。
+
+| 模式 | 适用情况 | 编辑方式 |
+| --- | --- | --- |
+| Lite | 日常润色、通知、短更新 | 精简套话，保留有用信息，理清指代与比较 |
+| Professional | 专业领域、文档、数据稿、代码注释、提示词 | 复杂正文自动选择精简或完整复核，重点检查数据口径、责任分工和例外条件 |
+| Style | 从样稿学习写法、跨题材迁移、应用风格卡 | 保留写作节奏和叙述方式，沿用目标材料的事实与保护要求 |
+
+单纯要求“保留我的语气”不需要学习样稿。来源评估 `origin` 只在请求时运行，与三种编辑模式分开。详见[选择和复核条件](docs/usage.md#modes)。
 
 ## 开始使用
 
@@ -40,15 +52,15 @@ python core/yaya/scripts/yaya.py --help
 | 核对事实 | `verify` | 对照代码或给定来源，列出证据和未确认项；[用法](docs/usage.md#verify) |
 | 整理代码注释 | `comment` | 参照附近代码修改普通注释，docstring 需单独指定；[用法](docs/usage.md#comment) |
 | 优化提示词 | `prompt` | 整理提示词措辞，或调整下游回答的风格；[用法](docs/usage.md#prompt) |
-| 学习样稿风格 | `style` | 提炼可保存、可复用的风格卡；[用法](docs/usage.md#style) |
-| 判断是否有 AI 写作迹象 | `origin` | 给出来源倾向、片段依据和不确定项；[用法](docs/usage.md#origin) |
+| 学习样稿风格 | `style` | 从样稿提炼风格卡，也可用 `--base` 根据反馈另存新版。[用法](docs/usage.md#style) |
+| 审阅写作来源 | `origin` | 说明哪些证据支持 AI 参与、哪些问题仍无法判断。[用法](docs/usage.md#origin) |
 | 本地措辞扫描 | `scan` | 用有限的字面规则定位中英文候选；[用法](docs/usage.md#scan) |
 | 比较原稿与改稿 | `check` | 检查受保护内容或 Python 普通注释的边界；[用法](docs/usage.md#check) |
 | 检查安装 | `doctor` | 检查本地运行文件、语法和资源；[用法](docs/usage.md#doctor) |
 
 每条命令只做表中对应的一件事。用自然语言可以组合任务，例如“先核对部署说明，再润色已确认的部分”。全部参数、默认值、输入输出和示例见[使用手册](docs/usage.md)。
 
-## 判断一段文字是不是 AI 写的
+## “这是 AI 写的吗”能判断到什么程度
 
 ```text
 $yaya origin --file article.md
@@ -56,7 +68,7 @@ $yaya origin --file article.md --file revision-history.md
 $yaya help origin
 ```
 
-结果是 **AI 生成倾向、人工写作倾向或无法判断** 之一，并引用原文片段说明依据。评估不改动原文；草稿、修改记录或生成记录可以作为补充证据。单凭文字通常无法认定作者，所以 Yaya 不给未经校准的“AI 百分比”。[完整说明](docs/usage.md#origin)
+`origin` 只读审阅，给出 **AI 生成倾向、人工写作倾向或无法判断**，并说明依据。仅有正文时通常无法判断。草稿、修订历史和生成记录有助于区分人工撰写、AI 校对和 AI 生成。Yaya 不给出“AI 百分比”，也不会把 `scan` 命中的套话当作作者身份证明。[完整说明](docs/usage.md#origin)
 
 ## 去掉过度防御的表达
 
@@ -112,7 +124,7 @@ $yaya polish --domain finance --audience 普通读者 --tone 简明 --file repor
 | [本地工具](docs/local-tools.md) | 终端扫描、保护检查、docstring 授权、批量证据、退出码 |
 | [安装与更新](INSTALL.md) | 核心与语言包的安装、校验、更新、卸载和回滚 |
 | [设计](docs/design.md) / [贡献](CONTRIBUTING.md) | 模块职责、扩展方式、开发检查 |
-| [测试](tests/README.md) | 本地脚本与发布构建的单元测试 |
+| [测试](tests/README.md) | 脚本、构建测试和 24 条中英文写作评测用例 |
 | [语言包规范](docs/language-pack-spec.md) | 包格式、解析规则和新语言贡献 |
 
 开发检查在仓库根目录运行，需要 Python 3.10+：

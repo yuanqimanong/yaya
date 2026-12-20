@@ -146,6 +146,6 @@ python scripts/packs.py rollback ja --data-dir DATA_DIRECTORY
 
 Each mutation also accepts `--project PROJECT_ROOT` instead of `--data-dir`; those target options are mutually exclusive. `--replace` is the explicit choice to replace an existing installed pack.
 
-Installation requires a SHA-256 digest. Obtain it with the archive from the publisher's trusted, versioned distribution. For a local build, use the generated checksum and record the source revision. Yaya has no public Release yet. A matching digest confirms the file against that value; it does not establish publisher trust or editorial quality.
+Installation requires a SHA-256 digest. Get the archive and its `catalog.json` from the same [Yaya release](https://github.com/yuanqimanong/yaya/releases). For a local build, use the generated checksum and record the source revision. A matching digest confirms the file against that value. Check publisher trust and editorial quality separately.
 
 A successful replacement or removal retains the previous pack as a backup. `rollback ID` validates and restores the latest backup in the selected target. If that backup is invalid or incompatible, rollback reports an error and leaves older backups untouched. Manage backup retention yourself; these files recover language packs only.

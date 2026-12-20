@@ -14,8 +14,11 @@ Keep: “Thanks for waiting. Registration closes on Thursday.” Gratitude may b
 
 A decorative claim of transformation adds little to a concrete feature. Preserve an actual opinion or comparative result.
 
-Before: “The invoice archive heralds an exciting new chapter in document discovery. It includes full-text search.”
-After: “The invoice archive includes full-text search.”
+Keep a clear sentence after trimming the padding. If a comparison needs a
+second reading, put the matching figures and their shared predicate together.
+
+Before: “An exciting new chapter in document discovery awaits. The archive supports full-text search.”
+After: “The archive supports full-text search.”
 Keep: “I like the search box, although it misses handwritten invoices.” The reaction and limitation both matter.
 
 Do not replace jargon with unsupported specifics. In engineering, “robust estimation,” “gating signal” and “critical section” can be precise terms.
@@ -34,10 +37,10 @@ Before: “This is not merely a list, but a revolution in planning. The list gro
 After: “The list groups repairs by building.”
 Keep: “The fee covers storage, not retrieval.” Both halves define the offer.
 
-Read across sentences too. In a feature announcement, “This isn't about redefining
-collaboration. It is about finding contacts by department” can become “You can
-find contacts by department.” Keep “This mitigates the timeout; it does not fix
-the underlying fault.” The distinction affects use.
+Read across sentences. “A new era of planning makes handoffs easier. The calendar
+now shows shift changes.” can become “The calendar now shows shift changes to
+make handoffs easier.” Keep the stated benefit. A bare feature list gives no
+license to add one. Keep “This mitigates the timeout. The fault remains.”
 
 Merge repeated wording only when every distinct item survives. Dashes, fragments, three-item lists and repeated openings can be intentional. A technical checklist needs parallel structure; do not make it less scannable to vary rhythm.
 

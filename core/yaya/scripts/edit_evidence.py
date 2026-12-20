@@ -4,8 +4,6 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -13,106 +11,10 @@ import subprocess
 import sys
 import uuid
 
-VERSION = "1.0"
+from check_evidence import bound_check, content_info, digest, now, tool_identity
+from runtime_io import is_link, loads_unique, strict_json, write_json
+
 KINDS = ("comments", "docstrings", "prose", "manual")
-
-
-def now():
-    return datetime.now(timezone.utc).isoformat()
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-def strict_json(path):
-    def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError(f"Duplicate JSON key: {key}")
-            result[key] = value
-        return result
-    return json.loads(Path(path).read_bytes().decode("utf-8-sig"), object_pairs_hook=pairs)
-
-
-def write_json(path, value):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("x", encoding="utf-8", newline="\n") as stream:
-        json.dump(value, stream, ensure_ascii=True, indent=2)
-        stream.write("\n")
-
-
-def content_info(data):
-    bom = data.startswith(b"\xef\xbb\xbf")
-    try:
-        data.decode("utf-8-sig")
-        encoding = "utf-8-bom" if bom else "utf-8"
-    except UnicodeError:
-        encoding = "non-utf-8 (see checker language-specific support)"
-    return {"sha256": digest(data), "bytes": len(data), "encoding": encoding,
-            "bom": bom, "crlf": data.count(b"\r\n"),
-            "lf": data.count(b"\n") - data.count(b"\r\n"),
-            "lone_cr": data.count(b"\r") - data.count(b"\r\n")}
-
-
-def tool_identity(tool):
-    tool = Path(tool).resolve()
-    names = {tool.name, "edit_evidence.py"}
-    if tool.name == "check_docstrings.py":
-        names.add("check_comments.py")
-    if tool.name == "check_rewrite.py":
-        names.add("prose_scan.py")
-    return {"name": tool.name, "version": "sha256:" + digest(tool.read_bytes()), "evidence_version": VERSION,
-            "sha256": {name: digest((tool.parent / name).read_bytes()) for name in sorted(names)},
-            "python": sys.version, "executable": sys.executable}
-
-
-def bound_check(before, after, tool, operation, options=None, *, max_bytes=None):
-    """Bind a checker result to stable raw files and all its local dependencies."""
-    started = now()
-    evidence = {"started_utc": started, "tool": tool_identity(tool),
-                "command": [sys.executable, *sys.argv], "options": options or {},
-                "invocation": "CLI or Python API; command records the host process"}
-    paths = {"before": Path(before), "candidate": Path(after)}
-    def read(path):
-        if max_bytes is None:
-            return path.read_bytes()
-        with path.open("rb") as stream:
-            data = stream.read(max_bytes + 1)
-        if len(data) > max_bytes:
-            raise ValueError(f"Input exceeds {max_bytes} bytes.")
-        return data
-    try:
-        raw = {key: read(path) for key, path in paths.items()}
-    except OSError as exc:
-        return {"status": "unsupported", "reason": f"Cannot read inputs: {type(exc).__name__}: {exc}",
-                "evidence": {**evidence, "finished_utc": now()}}
-    evidence.update({key: {"path": str(paths[key].resolve()), **content_info(data)}
-                     for key, data in raw.items()})
-    result = operation()
-    try:
-        stable = all(read(path) == raw[key] for key, path in paths.items())
-    except (OSError, ValueError):
-        stable = False
-    if not stable:
-        result = {"status": "failed", "reason": "Input changed while checking; discard this result.",
-                  "superseded_result": result}
-    result["evidence"] = {**evidence, "finished_utc": now(), "inputs_stable": stable}
-    return result
-
-
-def exact_grant(grant, before, after, key):
-    """Reject broad, stale, malformed, or extra authorization fields."""
-    if (not isinstance(grant, dict)
-            or set(grant) != {"schema", "before_sha256", "after_sha256", key}
-            or type(grant["schema"]) is not int or grant["schema"] != 1
-            or grant["before_sha256"] != digest(before)
-            or grant["after_sha256"] != digest(after)
-            or not isinstance(grant[key], list)):
-        raise ValueError("Grant must bind exact BEFORE/AFTER SHA-256 and enumerated differences (schema 1).")
-    return grant[key]
 
 
 def safe_file(root, relative):
@@ -124,8 +26,7 @@ def safe_file(root, relative):
     for part in (path, *path.parents):
         if part == root.parent:
             break
-        if (part.is_symlink() or (hasattr(part, "is_junction") and part.is_junction())
-                or (part.exists() and getattr(part.lstat(), "st_file_attributes", 0) & 0x400)):
+        if is_link(part):
             raise ValueError("Linked paths are not supported for snapshots.")
     if not path.resolve().is_relative_to(root.resolve()):
         raise ValueError("Path escaped the task root.")
@@ -147,7 +48,8 @@ def start(root, out, targets):
     parsed = [target(item) for item in targets]
     if not parsed or len({(x["path"], x["kind"]) for x in parsed}) != len(parsed):
         raise ValueError("Plan unique nonempty targets before editing.")
-    content = {item["path"]: safe_file(root, item["path"]).read_bytes() for item in parsed}
+    names = dict.fromkeys(item["path"] for item in parsed)
+    content = {name: safe_file(root, name).read_bytes() for name in names}
     git_error = None
     def git(*args):
         nonlocal git_error
@@ -186,9 +88,10 @@ def start(root, out, targets):
     return manifest
 
 
-def load_task(directory):
+def load_task(directory, *, verify_snapshots=True):
     directory = Path(directory).resolve()
-    manifest = strict_json(directory / "manifest.json")
+    raw_manifest = (directory / "manifest.json").read_bytes()
+    manifest = loads_unique(raw_manifest.decode("utf-8-sig"))
     if (not isinstance(manifest, dict) or type(manifest.get("schema")) is not int or manifest["schema"] != 1
             or not isinstance(manifest.get("root"), str) or not Path(manifest["root"]).is_absolute()
             or not isinstance(manifest.get("files"), dict) or not manifest["files"]
@@ -211,28 +114,61 @@ def load_task(directory):
                 or not re.fullmatch(r"[0-9a-f]{64}", info["sha256"])
                 or type(info.get("bytes")) is not int or info["bytes"] < 0):
             raise ValueError("Invalid snapshot file metadata.")
-        raw = safe_file(directory / "before", name).read_bytes()
-        if digest(raw) != info["sha256"] or len(raw) != info["bytes"]:
-            raise ValueError("Task-start snapshot changed.")
-    return directory, manifest
+        if verify_snapshots:
+            raw = safe_file(directory / "before", name).read_bytes()
+            if digest(raw) != info["sha256"] or len(raw) != info["bytes"]:
+                raise ValueError("Task-start snapshot changed.")
+    return directory, manifest, digest(raw_manifest)
 
 
 def record(directory, selected, grant=None, disposition=None, note=None):
+    return record_many(directory, [selected], grant, disposition, note)[0]
+
+
+def record_many(directory, selections, grant=None, disposition=None, note=None):
+    """Plan all checks before appending any records. Grants and notes cover one target."""
+    items = [target(selection) for selection in selections]
+    if not items or len({(item["path"], item["kind"]) for item in items}) != len(items):
+        raise ValueError("Select one or more unique targets.")
+    if len(items) > 1 and (any(value is not None for value in (grant, disposition, note))
+                           or any(item["kind"] == "manual" for item in items)):
+        raise ValueError("Use a single target for grants, notes and manual checks.")
     if disposition is not None and grant is not None:
         raise ValueError("Choose a checker grant or a manual disposition, not both.")
     if disposition is None and note is not None:
         raise ValueError("A note requires a manual disposition.")
-    directory, manifest = load_task(directory)
-    item = target(selected)
-    if item not in manifest["targets"]:
+    directory, manifest, manifest_hash = load_task(directory, verify_snapshots=False)
+    planned = {(item["path"], item["kind"]) for item in manifest["targets"]}
+    if any((item["path"], item["kind"]) not in planned for item in items):
         raise ValueError("Target was not planned in the task-start manifest.")
+    records_dir = directory / "records"
+    seq = sum(1 for _ in records_dir.glob("*.json"))
+    entries = []
+    for index, item in enumerate(items, seq):
+        result = _run_check(directory, manifest, item, grant, disposition, note)
+        # Use the checker's bound bytes. A separate pre-read could disagree with them.
+        info = manifest["files"][item["path"]]
+        bound = result.get("evidence", {}).get("before")
+        if bound is None:
+            # A missing candidate still needs a record if its snapshot is intact.
+            bound = content_info(safe_file(directory / "before", item["path"]).read_bytes())
+        if any(bound[key] != info[key] for key in ("sha256", "bytes")):
+            raise ValueError("Task-start snapshot changed.")
+        entry = {"target": item, "manifest_sha256": manifest_hash,
+                 "recorded_utc": now(), "result": result}
+        write_json(records_dir / f"{index:06d}-{uuid.uuid4().hex}.json", entry)
+        entries.append(entry)
+    return entries
+
+
+def _run_check(directory, manifest, item, grant, disposition, note):
     before = safe_file(directory / "before", item["path"])
     after = safe_file(Path(manifest["root"]), item["path"])
     if disposition is not None:
         if disposition not in {"accepted", "excluded", "unresolved"} or not note or not note.strip():
             raise ValueError("Manual review/exclusion requires disposition and concrete evidence/reason.")
         result = bound_check(before, after, __file__,
-                             lambda: {"status": "manual_review", "disposition": disposition, "note": note})
+                             lambda old, new: {"status": "manual_review", "disposition": disposition, "note": note})
     elif item["kind"] == "comments":
         if grant is not None:
             raise ValueError("Ordinary-comment mode has no bypass.")
@@ -246,25 +182,29 @@ def record(directory, selected, grant=None, disposition=None, note=None):
         result = check_files(before, after, allow=grant)
     else:
         raise ValueError("Manual targets require --disposition and --note.")
-    entry = {"target": item, "manifest_sha256": digest((directory / "manifest.json").read_bytes()),
-             "recorded_utc": now(), "result": result}
-    records_dir = directory / "records"
-    seq = len(list(records_dir.glob("*.json"))) if records_dir.exists() else 0
-    write_json(records_dir / f"{seq:06d}-{uuid.uuid4().hex}.json", entry)
-    return entry
+    return result
+
+
+def _histories(directory):
+    histories = {}
+    for path in (directory / "records").glob("*.json"):
+        row = strict_json(path)
+        item = row.get("target") if isinstance(row, dict) else None
+        if not isinstance(item, dict) or set(item) != {"path", "kind"}:
+            raise ValueError("Invalid record target.")
+        key = (item["path"], item["kind"])
+        histories.setdefault(key, []).append((row["recorded_utc"], path.name, row))
+    return {key: [row for _, _, row in sorted(entries)] for key, entries in histories.items()}
 
 
 def summarize(directory):
-    directory, manifest = load_task(directory)
-    manifest_hash = digest((directory / "manifest.json").read_bytes())
-    records = [(path.name, strict_json(path)) for path in sorted((directory / "records").glob("*.json"))]
+    directory, manifest, manifest_hash = load_task(directory)
+    histories = _histories(directory)
+    tools = {}
     counts = dict.fromkeys(("passed", "failed", "unsupported", "manual_review", "unverified"), 0)
     details, open_failures = [], []
     for item in manifest["targets"]:
-        history = [row for _, row in sorted(
-            ((name, row) for name, row in records if isinstance(row, dict) and row.get("target") == item),
-            key=lambda pair: (pair[1].get("recorded_utc", ""), pair[0]),
-        )]
+        history = histories.get((item["path"], item["kind"]), [])
         latest = history[-1] if history else None
         status, reason = "unverified", "No check executed."
         if latest:
@@ -273,11 +213,14 @@ def summarize(directory):
             try:
                 current = safe_file(Path(manifest["root"]), item["path"]).read_bytes()
                 tool = evidence["tool"]
+                name = tool["name"]
+                if name not in tools:
+                    tools[name] = tool_identity(Path(__file__).with_name(name))
                 valid = (latest["manifest_sha256"] == manifest_hash
                          and evidence.get("inputs_stable") is True
                          and evidence["before"]["sha256"] == manifest["files"][item["path"]]["sha256"]
                          and evidence["candidate"]["sha256"] == digest(current)
-                         and tool == tool_identity(Path(__file__).with_name(tool["name"])))
+                         and tool == tools[name])
             except (OSError, KeyError, ValueError):
                 valid = False
             if valid and result["status"] in counts:
@@ -307,7 +250,7 @@ def main(argv=None):
     initial.add_argument("--target", action="append", required=True)
     check = commands.add_parser("check")
     check.add_argument("directory", type=Path)
-    check.add_argument("--target", required=True)
+    check.add_argument("--target", action="append", required=True)
     check.add_argument("--allow", type=Path)
     check.add_argument("--disposition", choices=("accepted", "excluded", "unresolved"))
     check.add_argument("--note")
@@ -318,15 +261,16 @@ def main(argv=None):
         if args.action == "start":
             result = start(args.root, args.out, args.target)
         elif args.action == "check":
-            result = record(args.directory, args.target,
-                            strict_json(args.allow) if args.allow else None, args.disposition, args.note)
+            rows = record_many(args.directory, args.target,
+                               strict_json(args.allow) if args.allow else None, args.disposition, args.note)
+            result = rows[0] if len(rows) == 1 else {"records": rows}
         else:
             result = summarize(args.directory)
         print(json.dumps(result, ensure_ascii=True))
         if args.action == "summary":
             return 0 if result["complete"] else 1
         if args.action == "check":
-            return {"passed": 0, "failed": 1}.get(result["result"]["status"], 2)
+            return max({"passed": 0, "failed": 1}.get(row["result"]["status"], 2) for row in rows)
         return 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(json.dumps({"status": "unsupported", "reason": str(exc)}, ensure_ascii=True))

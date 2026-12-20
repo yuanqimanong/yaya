@@ -15,6 +15,78 @@ import prose_scan
 
 
 class RewriteChecks(unittest.TestCase):
+    def test_inline_formatting_hints_do_not_grant_changes(self):
+        before, after = "Set TTL to 0.", "Set ``TTL`` to `0`."
+        for left, right, forward, reverse in (
+                (before, after, ["0"], []), (after, before, [], ["0"])):
+            result = self.assert_status("failed", left, right)
+            self.assertEqual(result["inline_code_review"], {
+                "same_text_without_inline_delimiters": True,
+                "possible_prose_to_code": forward, "possible_code_to_prose": reverse})
+            self.assertEqual([c["category"] for c in result["violations"]], ["inline_code", "numbers"])
+            self.assertEqual(result["changes"], result["violations"])
+
+    def test_inline_review_matches_counts_not_substrings_or_unrelated_code(self):
+        result = self.assert_status("failed", "A 0, B 0, C `0`.", "A `0`, B `10`, C `0`.")
+        hint = result["inline_code_review"]
+        self.assertFalse(hint["same_text_without_inline_delimiters"])
+        self.assertEqual(hint["possible_prose_to_code"], ["0"])
+        for new in ("A `10`, C `0`.", "A `x=0`, C `0`.", "A `0 ms`, C `0`."):
+            result = self.assert_status("failed", "A 0, C `0`.", new)
+            self.assertEqual(result["inline_code_review"]["possible_prose_to_code"], [])
+        result = self.assert_status("failed", "A 0, C `0`.", "A 1, C `0`.")
+        self.assertNotIn("inline_code_review", result)
+
+    def test_inline_review_handles_copied_material_and_retains_units(self):
+        a = "> `1`\n\nSet `a` to 10 ms.\n"
+        b = "> `1`\n\nSet a to `10 ms`.\n"
+        result = self.assert_status("failed", a, b, literals=["a"])
+        hint = result["inline_code_review"]
+        self.assertTrue(hint["same_text_without_inline_delimiters"])
+        self.assertEqual(hint["possible_prose_to_code"], ["10 ms"])
+        self.assertFalse(self.assert_status("failed", a, b.replace("10 ms", "10 s"))[
+            "inline_code_review"]["same_text_without_inline_delimiters"])
+
+    def test_bom_does_not_consume_first_block_or_indent(self):
+        for newline in ("\n", "\r\n"):
+            for category, source in (
+                ("blockquotes", "> old\ncontinued\n"),
+                ("fences", "~~~sh\necho old\n~~~\n"),
+                ("fences", "   ```sh\necho old\n   ```\n"),
+                ("tables", "A | B\n--- | ---\nold | x\n"),
+                ("frontmatter", "---\ntitle: old\n---\n"),
+                ("link_targets", "[link]: old\n"),
+            ):
+                text = source.replace("\n", newline)
+                with self.subTest(category=category, text=text):
+                    original = "\ufeff" + text
+                    items = prose_scan.snapshot(original).items()
+                    self.assertEqual(items[category], [text])
+                    self.assertEqual(items["bom"], ["\ufeff"])
+                    self.assert_status("failed", original, original.replace("old", "new"))
+        self.assert_status("unsupported", "\ufeff    indented", "\ufeff    changed")
+        self.assert_status("passed", "\ufeff", "\ufeff")
+
+    def test_extra_literal_cannot_hide_quantity_changes(self):
+        for before, after, literal in (
+            ("Latency 50 ms", "Latency 50 s", "50"),
+            ("USD 5 million", "USD 5 billion", "USD 5"),
+            ("Rate 10%", "Rate 10", "10"),
+            ("Wait <= 30 s", "Wait < 30 s", "30 s"),
+            ("Range 5-10", "Range 10-5", "5"),
+        ):
+            with self.subTest(before=before):
+                plain = self.assert_status("failed", before, after)
+                extra = self.assert_status("failed", before, after, literals=[literal])
+                self.assertEqual(plain["violations"], extra["violations"])
+                self.assert_status("passed", before, "Note " + before, literals=[literal])
+
+    def test_nested_inline_code_does_not_drop_outer_protection(self):
+        for text in ('<a href="old" title="`id`">Home</a>', '<https://old.test/`x`>',
+                     'https://old.test/`id`', '{{ old | default: "`id`" }}'):
+            with self.subTest(source=text):
+                self.assert_status("failed", text, text.replace("old", "new"))
+
     def test_explicit_empty_grants_do_not_disappear(self):
         for grant in ({}, [], False, 0, ""):
             with self.subTest(grant=grant), self.assertRaises(prose_scan.InputError):
@@ -274,6 +346,14 @@ class RewriteChecks(unittest.TestCase):
         result, payload = self.run_cli(b"\xff", b"text")
         self.assertEqual(result.returncode, 2)
         self.assertEqual(payload["status"], "error")
+
+    def test_cli_language_is_metadata_only_and_extra_protections_are_additive(self):
+        for stdin in (None, b"50 ms"):
+            run, result = self.run_cli(b"50 ms", b"50 s", "--language", "en-GB",
+                                       "--protect-literal", "50", stdin=stdin)
+            self.assertEqual(run.returncode, 1)
+            self.assertEqual(result["evidence"]["options"]["language"], "en-GB")
+            self.assertEqual(result["violations"][0]["category"], "numbers")
 
     def test_cli_limits_newlines_and_options_are_structured_errors(self):
         for before, flags in [(b"x" * (prose_scan.MAX_BYTES + 1), ()), (b"text\rnext", ()), (b"a\0b", ()), (b"a", ("--allow", "all"))]:

@@ -12,6 +12,7 @@ Start from a concrete editing failure, language need or helper bug, and show how
 - `language-packs/`: the optional `zh-Hant-TW`, `zh-Hant-HK`, `ja`, `ko`, `fr`, `es`, `pt-BR`, `ru` and `ar` packs.
 - `core/yaya/scripts/`: local helpers, using only the Python standard library.
 - `tests/`: unit tests for the helpers and the release build. File operations run in temporary directories.
+- `tests/evals/`: offline writing requests and human review criteria. See the [evaluation instructions](tests/README.md).
 
 Keep the [usage manual](docs/usage.md) and both READMEs consistent with the catalog.
 A new command needs one bounded action, its permitted options and its delivery;
@@ -61,7 +62,7 @@ python core/yaya/scripts/packs.py validate language-packs/ja
 
 Validate the pack your change touches. For helpers, test failures as well as success: unsupported input, incompatible metadata, archive boundaries, checksum mismatches and preservation of existing data where they apply. Test behavior, not a particular heading or the shape of the implementation.
 
-For editing guidance, use realistic requests in fresh model contexts. Keep the complete source, request and output, and assess:
+For editing guidance, export requests with `python tests/evals/review.py`. Use fresh model contexts. Keep the complete source, request and output. Assess these dimensions.
 
 1. **Meaning:** facts, conditions, uncertainty, attribution and behavioral requirements are preserved.
 2. **Task:** the requested object, language, scope and output form are respected.

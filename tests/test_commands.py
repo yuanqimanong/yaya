@@ -19,6 +19,66 @@ spec.loader.exec_module(commands)
 
 
 class CommandTests(unittest.TestCase):
+    def test_plans_load_only_relevant_guides_and_keep_validation_for_writes(self):
+        def guides(args):
+            return {Path(path).name for path in commands.resolve(args)["references"]}
+        self.assertEqual(guides(["human"]), {"humanize.md"})
+        self.assertEqual(guides(["human", "--domain", "finance"]), {"humanize.md", "finance.md"})
+        self.assertEqual(guides(["review", "--focus", "direct"]), {"humanize.md"})
+        self.assertEqual(guides(["review"]), {"text.md", "humanize.md"})
+        for command in ("human", "polish", "review"):
+            self.assertNotIn("documents.md", guides([command]))
+            self.assertIn("documents.md", guides([command, "--file", "draft.md"]))
+        self.assertEqual(guides(["style"]), {"style-learning.md"})
+        for argv in (["style", "--base", "base.md"], ["style", "--save", str(self.scratch / "new.md")],
+                     ["human", "--style", "card.md"]):
+            self.assertIn("style-cards.md", guides(argv))
+        self.assertIn("validation.md", guides(["polish", "--file", "a.md", "--write"]))
+        self.assertIn("validation.md", guides(["comment", "--scope", "docstrings"]))
+        self.assertIn("engineering.md", guides(["verify", "--domain", "tech"]))
+
+    def test_style_revision_keeps_base_separate_and_requires_new_destination(self):
+        base = self.scratch / "blog.md"
+        base.write_text("Old card", encoding="utf-8")
+        args = ["style", "--base", str(base), "--file", "sample.md", "--file", "feedback.md"]
+        plan = commands.resolve(args)
+        self.assertEqual(plan["base_style_file"], str(base))
+        self.assertIsNone(plan["save_requested"])
+        self.assertFalse(plan["write_requested"])
+        self.assertEqual(plan["input_files"], ["sample.md", "feedback.md"])
+        revision = self.scratch / "v2.md"
+        self.assertEqual(commands.resolve([*args, "--save", str(revision)])["save_requested"], str(revision))
+        self.assertFalse(revision.exists())
+        for invalid in ([*args, "--save", str(base)], [*args, "--base", "other"],
+                        ["style", "--base", "a.md", "--save", "./a.md"],
+                        ["polish", "--base", "card.md"]):
+            with self.subTest(invalid=invalid), self.assertRaises(commands.UsageError):
+                commands.resolve(invalid)
+        self.assertEqual(base.read_text(encoding="utf-8"), "Old card")
+
+    def test_json_prefix_preserves_actual_command_errors_and_payload(self):
+        for args in (["polish"], ["help", "human"], ["help", "doctor"], ["domains", "tech"],
+                     ["doctor"], ["--version"], ["human", "--file", "draft.md"]):
+            with self.subTest(args=args):
+                self.assertEqual(commands.resolve(["--json", *args]), commands.resolve([*args, "--json"]))
+        self.assertEqual(commands.resolve(["--json", "human", "--", "--json"])["request_tokens"], ["--json"])
+        for args in (["polsih"], ["--typo"], ["check"], ["doctor", "--file", "a"], ["human", "--json"]):
+            with self.subTest(args=args), self.assertRaises(commands.UsageError):
+                commands.resolve(["--json", *args])
+
+    def test_flags_and_conflicting_file_roles(self):
+        style = self.scratch / "team.md"
+        style.write_bytes(b"keep this card")
+        for args in (["polish", "--write", "--write", "--file", "draft"],
+                     ["check", "--before", "a", "--after", "b", "--quotes", "--quotes"],
+                     ["human", "--json", "--json"], ["human", "-h", "--help"],
+                     ["human", "--file", "other", "--file", "./team.md", "--style", "team.md", "--write"],
+                     ["style", "--file", "a.md", "--save", "./a.md"],
+                     ["style", "--save", str(style)]):
+            with self.subTest(args=args), self.assertRaises(commands.UsageError):
+                commands.resolve(args)
+        self.assertEqual(style.read_bytes(), b"keep this card")
+
     def test_verification_sources_stay_separate_from_claims_and_write_scope(self):
         plan = commands.resolve(["verify", "--file", "claims.md", "--source", "record.md",
                                  "--source", "missing.md", "--domain", "finance"])
@@ -356,6 +416,15 @@ class CommandTests(unittest.TestCase):
 
 
 class CatalogTests(unittest.TestCase):
+    def test_scan_rule_choices_come_from_installed_rules(self):
+        rules = self.core / "scripts/tell_rules.json"
+        data = json.loads(rules.read_text(encoding="utf-8"))
+        data["rules"].append({**data["rules"][0], "id": "en-local-rule"})
+        rules.write_text(json.dumps(data), encoding="utf-8")
+        self.assertIn("en-local-rule", commands.resolve(["help", "scan"], core=self.core))
+        plan = commands.resolve(["scan", "--file", "a", "--lang", "en", "--rule", "en-local-rule"], self.core)
+        self.assertIn("--rule=en-local-rule", plan["scanner"]["args"])
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix=".catalog-", dir=ROOT)
         self.addCleanup(temporary.cleanup)
@@ -378,7 +447,7 @@ class CatalogTests(unittest.TestCase):
             ("write", "repeat", True), ("file", "default", ["secret.md"]),
             ("focus", "nargs", "+"), ("focus", "dest", "write"),
             ("write", "flag", False), ("file", "repeat", False),
-            ("save", "flag", True),
+            ("save", "repeat", True), ("save", "flag", True), ("base", "default", "card.md"),
             ("source", "repeat", False), ("source", "flag", True), ("style", "default", "team.md"),
         ):
             with self.subTest(key=key, field=field, value=value):
@@ -399,6 +468,7 @@ class CatalogTests(unittest.TestCase):
         self.reject(lambda c: c["commands"]["human"]["options"].remove("file"))
         self.reject(lambda c: c["commands"]["human"]["options"].append("source"))
         self.reject(lambda c: c["commands"]["review"]["options"].append("style"))
+        self.reject(lambda c: c["commands"]["review"]["options"].append("base"))
 
     def test_reserved_selectors_and_incomplete_domain(self):
         self.reject(lambda c: c["options"].update({"help": {"help": "collision"}}))

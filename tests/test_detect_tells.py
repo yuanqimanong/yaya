@@ -18,6 +18,13 @@ import prose_scan
 
 
 class DetectionTests(unittest.TestCase):
+    def test_bom_first_block_is_excluded_and_offsets_are_original(self):
+        for hidden in ("> Only time will tell", "~~~\r\nOnly time will tell\r\n~~~"):
+            text = "\ufeff" + hidden + "\r\n\r\nOnly time will tell."
+            findings = detector.detect(text, "en")["findings"]
+            self.assertEqual([item["start"] for item in findings], [text.rindex("Only")])
+            self.assertEqual(findings[0]["line"], text.count("\n") + 1)
+
     def test_selected_rules_limit_findings_and_report_coverage(self):
         source = "Only time will tell. Conduct an analysis of this."
         result = detector.detect(source, "en", ["en-stock-close", "en-stock-close"])

@@ -2,8 +2,27 @@
 
 [返回 README](../README.md) · [组合工作流](workflows.md) · [本地工具](local-tools.md) · [安装与更新](../INSTALL.md)
 
-适用于核心 1.0.0。命令与参数以 [catalog.json](../core/yaya/catalog.json) 和当前安装的帮助为准。
+适用于核心 1.3.0。命令与参数以 [catalog.json](../core/yaya/catalog.json) 和当前安装的帮助为准。
 本文中的文件名是示例，请换成宿主可访问的真实路径。
+
+## modes
+
+不必指定模式。先按用户请求确定任务、读者、领域和授权范围，再根据可见的材料决定工作量。
+
+- **Lite** 适用于简短的日常改稿。删除套话后要通读剩余句子，必要时改清指代和比较。普通通知中有日期、例外或链接，仍可使用 Lite。
+- **Professional** 适用于文件、专业文稿和复杂正文。明确指定领域时读取对应指南。注释和提示词仍遵循各自的编辑边界和检查要求。
+- **Style** 优先用于提炼写法、迁移样稿或使用 `--style`。编辑目标文档时，原来的领域、命令范围和文件保护仍然有效。只指定语气不会触发风格学习。
+
+宿主在交付前复核一次复杂的正文改稿。触发条件为多份目标文件、正文去除首尾空白后至少 1,000 个字符、有围栏代码或 Markdown 表格、含至少 8 个数字值。计数对象是待编辑正文，排除学习样稿。复核时检查来源与结论、数量归属、适用条件和读者操作步骤，必要时修订。简短稿件在第一次编辑中检查。文件保护、写回授权和验证要求始终有效。
+
+Professional 需要复核时，`review_strategy` 自动选择深度，`review_reason` 记录原因。两种策略都对照全文，只复核一次。
+
+- `compact` 精简复核检查关键事实、范围、数字和读者能否顺利操作。一般说明文和代码示例多的教程通常适用。
+- `full` 完整复核从原文逐节查漏，追踪分工、限制、例外、跨段依赖和比较口径。多份目标文件、已指定的数据或财务领域、正文及表格累计至少 16 个数字值、至少 3 处职责或条件提示、无法解析的结构都会触发。代码块与行内代码不计入升级判断。
+
+上述阈值用于本地规划。正文中的词语只提示复杂度，不授予权限。宿主读到完整材料后，应结合实际分工与条件升级复核，尤其是其他语言或隐含的跨段关系。优先复用上下文。需要独立复核时可用[内存复核接口](local-tools.md#compact)只回传修改处，最终仍按请求交付成稿。
+
+语言包仍按原优先级解析。已选择的用户或项目覆盖、显式语言要求和风格学习等任务需要读取对应指南。内置的通用语言说明按需读取。`origin`、`review`、`verify`、`scan` 和 `check` 只执行各自的只读任务，写作时不会默认判断作者。
 
 ## start
 
@@ -69,7 +88,7 @@ $yaya domains finance --json
 ## options
 
 每节的“支持参数”列出该任务的完整参数集，另均支持 `--help` / `-h`、`--json`。
-任务计划输出的就是 JSON，任务上的 `--json` 不会增加执行步骤。
+任务计划默认输出 JSON。`--json` 可放在命令之前或之后，最多一次。单独使用 `--json` 返回目录，`--json doctor` 直接执行诊断。`--` 后的同名文字仍是材料。
 
 | 参数 | 含义与默认行为 |
 | --- | --- |
@@ -80,6 +99,7 @@ $yaya domains finance --json
 | `--tone TEXT` | 语气，如简明、正式、亲切；不填则保留原文声音。 |
 | `--lang TAG` | 目标语言或地区，如 `zh-Hans`、`en-GB`、`zh-HK`；不填保留输入语言。`scan` 必填且仅接受 `en` / `zh-Hans`。 |
 | `--style PATH` | 读取已保存风格卡，仅作表达指导，保持风格卡本身不变；用于四个改写命令。 |
+| `--base PATH` | 仅用于 `style`。以选定的旧卡为基础，结合新样稿或明确反馈拟定新版。 |
 | `--focus all\|direct` | `human`、`review` 的重点；默认 `all`，`direct` 只处理无效对比、防御性铺垫和重复限定。 |
 | `--source PATH` | `verify` 的证据文件，可重复；与待核对的 `--file` 分开。 |
 | `--scope comments\|docstrings` | `comment` 的对象，默认 `comments`；选 docstring 后仍须明确函数、类等节点。 |
@@ -224,18 +244,21 @@ $yaya prompt --target both --file prompt.md --write -- 保留变量、JSON 字�
 
 **输入：** 一份或多份样稿。**输出：** 可复用风格指令和小例子；指定 `--save` 时保存到新文件。
 
-**支持参数：** `--domain`、`--audience`、`--tone`、`--lang`、`--file`、`--save`。
+**支持参数**包括 `--domain`、`--audience`、`--tone`、`--lang`、`--file`、`--base` 和 `--save`。
 
 ```text
 $yaya style --file sample.md
 $yaya style --domain tech --file sample-a.md --file sample-b.md --save team-style.md
 $yaya polish --style team-style.md --file draft.md
+$yaya style --base team-style.md --file feedback.md --save team-style-v2.md
 ```
 
 前两条提炼风格，第三条在另一任务中使用。样稿本身不改动，样稿作者的经历、观点、数字和身份不转移到新稿。
 `--domain` 约束风格卡的使用场景。样稿较少时只能得到暂定习惯。
 
-`--save` 必须选择不存在的文件；更新已有卡请另行明确编辑该文件，或保存为新文件。
+第四条根据反馈修订旧卡。新版会说明哪些习惯适用于特定场景、哪些保留、哪些有冲突。单次修改不会自动成为永久偏好。
+`--base` 只读，不加 `--save` 时返回建议稿。`--save` 必须指向新文件，宿主保存时还要再次防止覆盖。要回到旧版，用 `--style team-style.md` 显式选回旧卡即可。
+写回正文时，选作 `--style` 的卡不能同时作为写入目标。
 风格卡是普通文本，可以放在项目 `.yaya/styles/` 中，使用时显式给 `--style`。
 自然语言要求保存但未给路径时，宿主按指定项目范围或用户数据目录选择位置，完整约定见[风格指导](../core/yaya/references/style-learning.md)。
 
@@ -414,7 +437,7 @@ $yaya human --lang en-GB --file article.md
 python scripts/build_release.py
 ```
 
-默认写入 `dist/`：`yaya-core-1.0.0.zip`、九个可选语言包归档（`yaya-lang-<ID>-1.0.0.zip`）、`catalog.json` 和 `SHA256SUMS`。
+默认在 `dist/` 生成 `yaya-core-1.3.0.zip`、九个可选语言包归档（`yaya-lang-<ID>-1.0.0.zip`）、`catalog.json` 和 `SHA256SUMS`。
 
 在已安装的 `yaya/` 目录运行以下命令；将 `ARCHIVE` 和 `EXPECTED_SHA256` 换成构建输出路径与可信 catalog 中的摘要：
 

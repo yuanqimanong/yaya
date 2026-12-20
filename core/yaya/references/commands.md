@@ -6,7 +6,7 @@ rejects malformed tags before creating a task. A valid tag such as `fr` does not
 mean a pack is installed or reviewed; resolve language guidance separately.
 
 `catalog.json` is the single catalog for commands, options, domains and their references.
-Read this guide for an explicit command, an unknown command-like invocation, or help.
+Use this guide for command details, conflicting requests or manual discovery.
 The protocol works in chat as `$yaya COMMAND ...` or `yaya COMMAND ...`.
 It is not a globally installed shell executable. The portable Python helper only
 prints help or a task plan; the current host model performs the actual work.
@@ -44,7 +44,18 @@ structure only, not host discovery or writing quality. Exit 1 means degraded.
 
 The helper returns `planned`, never a completed edit or passed validation. Its
 `write_requested` records a requested action, not an operating-system permission.
-It does not read input files, call a model, install anything or execute payloads.
+It checks file identity and destination existence for conflicting file roles.
+It never reads task contents, calls a model, installs anything or executes payloads.
+Use the plan’s selected guides directly. Read the full domain index only for discovery.
+For writing, `mode` selects lite, professional or style. A style card preserves
+the underlying task. `document` selects document protections. `second_pass`
+requests one source-to-draft review by the host. Professional `review_strategy`
+selects `compact` or `full` as described in [Documents](documents.md). Honor `language_guidance`
+after resolving the pack. Always respect user or project overrides.
+After opening authorized files or receiving separate inline material, include
+document protections and review complex drafts even if the initial plan
+could only see selectors. Keep the source out of shell arguments.
+A single `--json` can precede or follow the command. Non-repeating flags may appear once.
 
 ## Task boundaries
 
@@ -74,7 +85,9 @@ It does not read input files, call a model, install anything or execute payloads
   instructions; `both` permits both. With `output`, domain/audience/tone describe the
   downstream answer. They never change the prompt's unrelated task or tool authority.
 - `style`: extract reusable expression instructions and a small example. Save only
-  at the `--save` path when requested; do not overwrite an existing file. Do not rewrite
+  at the `--save` path when requested. Keep existing files intact. Use `--base CARD.md`
+  for a revision, with new samples or explicit feedback. The previous card stays
+  read-only and is listed in `base_style_file`. Do not rewrite
   another document as an extra task or silently persist a global preference.
 - `origin`: assess provenance evidence and uncertainty, without rewriting, domain
   restyling or invented probabilities. This remains separate from `human`.

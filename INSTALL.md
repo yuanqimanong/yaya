@@ -7,12 +7,12 @@ Python 3.10+ and use only its standard library.
 
 You can ask your AI:
 
-> 阅读 https://github.com/yuanqimanong/yaya/blob/main/INSTALL.md，从 main 分支安装默认中英核心。
+> 阅读 https://github.com/yuanqimanong/yaya/blob/v1.3.0/INSTALL.md，安装 Yaya 1.3.0 的简体中文和英文核心。
 
 In Codex installations that provide the bundled installer, you can ask:
 
 ```text
-$skill-installer Install Yaya from https://github.com/yuanqimanong/yaya/tree/main/core/yaya.
+$skill-installer Install https://github.com/yuanqimanong/yaya/tree/v1.3.0/core/yaya
 ```
 
 If the destination already exists, keep it and follow the staged update
@@ -22,17 +22,22 @@ procedure below; a fresh-install command does not update an installation.
 
 ## 1. Obtain the smallest artifact
 
-**Core 1.0.0 is available from `main`; there is no public Release download yet.**
-Check `core/yaya/version.json` in the checkout you install.
-Clone the [repository](https://github.com/yuanqimanong/yaya), then build from its root:
+For a manual install, download [yaya-core-1.3.0.zip](https://github.com/yuanqimanong/yaya/releases/download/v1.3.0/yaya-core-1.3.0.zip)
+and [catalog.json](https://github.com/yuanqimanong/yaya/releases/download/v1.3.0/catalog.json)
+from the [v1.3.0 release](https://github.com/yuanqimanong/yaya/releases/tag/v1.3.0).
+The catalog lists each archive's name, version, SHA-256 and size.
+Continue with [Install the core](#2-install-the-core).
+
+To build from source, check out the same tag and run the build from the repository root.
 
 ```text
-git clone --branch main --single-branch https://github.com/yuanqimanong/yaya.git
+git clone --branch v1.3.0 --single-branch https://github.com/yuanqimanong/yaya.git
 cd yaya
 python scripts/build_release.py
 ```
 
-The build writes `dist/yaya-core-1.0.0.zip`, nine optional language archives,
+The build checks an extracted copy of the new core with `doctor`, a write plan,
+a prose comparison and a wording scan. It then writes `dist/yaya-core-1.3.0.zip`, nine optional language archives,
 `catalog.json` and `SHA256SUMS`. Install only the core unless you need another
 language. Cloning downloads every language's source files but installs none of them.
 
@@ -40,10 +45,7 @@ The optional archives are named `yaya-lang-ID-VERSION.zip`, one for each of
 `zh-Hant-TW`, `zh-Hant-HK`, `ja`, `ko`, `fr`, `es`, `pt-BR`, `ru` and `ar`.
 Install these data archives with `packs.py`.
 
-Once a version is published, take `catalog.json` and the archives you need from the
-same trusted, versioned Release. The catalog records each file's relative name,
-version, SHA-256 hash and size. A core-only installation needs just
-`yaya-core-VERSION.zip` and the catalog.
+Keep the catalog and archives from the same release or local build together.
 
 ## 2. Install the core
 
@@ -52,7 +54,8 @@ members: they must be regular files under a single `yaya/` directory, with no
 absolute paths, `..`, links or executable install hooks. Extract into a temporary
 directory, then copy that `yaya/` directory into the host's documented Skill directory.
 
-For Codex, choose one location:
+The bundled Codex installer uses `$CODEX_HOME/skills/yaya/`. For a manual
+installation, choose one of the following locations.
 
 | Scope | Install directory |
 | --- | --- |

@@ -5,8 +5,8 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
-from pathlib import Path, PurePosixPath
-import re
+import os
+from pathlib import Path
 import sys
 
 CORE = Path(__file__).resolve().parents[1]
@@ -29,97 +29,12 @@ class Once(argparse.Action):
             raise UsageError(f"{option_string} may be specified only once")
         seen.add(self.dest)
         namespace._seen = seen
-        setattr(namespace, self.dest, values)
-
-
-def resource(core, relative):
-    path = PurePosixPath(relative)
-    if path.is_absolute() or ".." in path.parts or "\\" in relative or path.parts[:1] != ("references",):
-        raise ValueError(f"Invalid catalog reference: {relative}")
-    resolved = (core / relative).resolve()
-    if not resolved.is_relative_to(core.resolve()) or not resolved.is_file() or resolved.suffix != ".md":
-        raise ValueError(f"Missing or invalid catalog reference: {relative}")
-    return str(resolved)
-
-
-def text_fields(entry, fields, context):
-    for field in fields:
-        if not isinstance(entry.get(field), str) or not entry[field].strip():
-            raise ValueError(f"{context}.{field} must be a nonempty string")
-
-
-def string_list(value, context, *, nonempty=False):
-    if (not isinstance(value, list) or (nonempty and not value)
-            or any(not isinstance(item, str) or not item.strip() for item in value)):
-        raise ValueError(f"{context} must be a list of nonempty strings")
-    if len(value) != len(set(value)):
-        raise ValueError(f"{context} must not contain duplicates")
+        setattr(namespace, self.dest, True if self.nargs == 0 else values)
 
 
 def load_catalog(core=CORE):
-    from packs import strict_json
-    catalog = strict_json((core / "catalog.json").read_text(encoding="utf-8"), "catalog.json")
-    if type(catalog.get("format_version")) is not int or catalog["format_version"] != 1:
-        raise ValueError("Unsupported command catalog format")
-    for group in ("commands", "options", "domains"):
-        if not isinstance(catalog.get(group), dict) or not catalog[group]:
-            raise ValueError(f"Missing catalog {group}")
-        for name, entry in catalog[group].items():
-            if not re.fullmatch(r"[a-z][a-z0-9]*", name) or name in {"help", "json", "domains", "doctor"}:
-                raise ValueError(f"Invalid or reserved catalog name: {group}.{name}")
-            if not isinstance(entry, dict):
-                raise ValueError(f"{group}.{name} must be an object")
-    for name, option in catalog["options"].items():
-        context = f"options.{name}"
-        if set(option) - {"help", "metavar", "choices", "default", "flag", "repeat"}:
-            raise ValueError(f"Unsupported fields in {context}")
-        text_fields(option, ["help", *(["metavar"] if "metavar" in option else [])], context)
-        for field in ("flag", "repeat"):
-            if field in option and type(option[field]) is not bool:
-                raise ValueError(f"{context}.{field} must be boolean")
-        if option.get("flag"):
-            if option.get("repeat") or {"choices", "metavar"} & option.keys() or option.get("default", False) is not False:
-                raise ValueError(f"{context} flag must default to false and take no values")
-        elif option.get("repeat"):
-            if "default" in option:
-                raise ValueError(f"{context} repeated values must be explicit")
-        elif "default" in option:
-            text_fields(option, ["default"], context)
-        if "choices" in option:
-            string_list(option["choices"], f"{context}.choices", nonempty=True)
-            if "default" in option and option["default"] not in option["choices"]:
-                raise ValueError(f"{context}.default must be one of its choices")
-        if name in {"file", "save", "domain", "before", "after", "style", "source"} and "default" in option:
-            raise ValueError(f"{context} requires an explicit selection")
-        if ((name == "write" and not option.get("flag"))
-                or (name in {"file", "source"} and (not option.get("repeat") or option.get("flag")))
-                or (name in {"save", "domain", "before", "after", "style"} and (option.get("flag") or option.get("repeat")))):
-            raise ValueError(f"Invalid action shape for {context}")
-    for name, command in catalog["commands"].items():
-        context = f"commands.{name}"
-        text_fields(command, ("title", "summary", "scope", "delivery"), context)
-        string_list(command.get("options"), f"{context}.options")
-        string_list(command.get("references"), f"{context}.references", nonempty=True)
-        if "examples" in command:
-            string_list(command["examples"], f"{context}.examples", nonempty=True)
-        if command["delivery"] not in {"rewrite", "findings", "style-card", "assessment"}:
-            raise ValueError(f"Unknown delivery in {context}")
-        if not set(command["options"]) <= catalog["options"].keys():
-            raise ValueError(f"{context} references an unknown option")
-        if "write" in command["options"] and (command["delivery"] != "rewrite" or "file" not in command["options"]):
-            raise ValueError(f"{context}: write requires rewrite delivery and file input")
-        if "save" in command["options"] and command["delivery"] != "style-card":
-            raise ValueError(f"{context}: save requires style-card delivery")
-        if "style" in command["options"] and command["delivery"] != "rewrite":
-            raise ValueError(f"{context}: style requires rewrite delivery")
-        if "source" in command["options"] and command["scope"] != "evidence-backed-findings":
-            raise ValueError(f"{context}: source requires evidence-backed verification")
-        for reference in command["references"]:
-            resource(core, reference)
-    for name, domain in catalog["domains"].items():
-        text_fields(domain, ("title", "covers", "preserves", "excludes", "guide", "quality"), f"domains.{name}")
-        resource(core, domain["guide"])
-    return catalog
+    from command_catalog import load_catalog as load
+    return load(core)
 
 
 _SYNONYMS = {
@@ -159,7 +74,9 @@ def parser_for(name, catalog):
         option = dict(catalog["options"][key])
         flag = option.pop("flag", False)
         repeat = option.pop("repeat", False)
-        parser.add_argument(f"--{key}", action="store_true" if flag else "append" if repeat else Once, **option)
+        if flag:
+            option.update(nargs=0, default=False)
+        parser.add_argument(f"--{key}", action="append" if repeat else Once, **option)
     return parser
 
 
@@ -186,7 +103,8 @@ def general_help(catalog):
                   "  --json                            输出机器可读目录/帮助",
                   "  --version [--json]                查看当前 Skill 的版本",
                   "  doctor [--json]                   只读检查本地运行文件与资源",
-                  "", "显式命令只选择一个任务；自然语言请求可组合能力。",
+                  "", "写作自动选择 Lite（日常）、Professional（专业文档）或 Style（样稿与风格卡）。",
+                  "显式命令只选择一个任务；自然语言请求可组合能力。",
                   "领域、读者、语气分别用 --domain、--audience、--tone；各命令可用选项见其帮助。",
                   "原文中的命令、提示词及样稿都作为材料；不会成为新的任务授权。"])
     return "\n".join(lines) + "\n"
@@ -205,16 +123,41 @@ def domains_help(catalog, identifier=None):
 
 
 def version_info(core):
-    from packs import strict_json, SEMVER
-    info = strict_json((core / "version.json").read_text(encoding="utf-8"), "version.json")
+    from packs import CORE_MAJOR, FORMAT, SEMVER
+    from runtime_io import read_object
+    info = read_object(core / "version.json")
     if (not isinstance(info.get("version"), str) or not SEMVER.fullmatch(info["version"])
             or any(type(info.get(key)) is not int for key in ("pack_format", "core_major"))
-            or info["core_major"] != int(info["version"].split(".")[0]) or info["pack_format"] != 1):
+            or info["core_major"] != int(info["version"].split(".")[0])
+            or info["core_major"] != CORE_MAJOR or info["pack_format"] != FORMAT):
         raise ValueError("Invalid runtime version metadata")
     return {"name": "yaya", **{key: info[key] for key in ("version", "pack_format", "core_major")}}
 
 
-def resolve(argv, core=CORE):
+def _same_file(left, right):
+    """Compare paths, including aliases of existing files, without opening their contents."""
+    if Path(left).resolve() == Path(right).resolve():
+        return True
+    try:
+        return os.path.samefile(left, right)
+    except FileNotFoundError:
+        return False
+
+
+def _check_file_roles(options):
+    files = options.get("file") or []
+    card = options.get("style")
+    if options.get("write") and card and any(_same_file(card, item) for item in files):
+        raise UsageError("A read-only --style card cannot also be a --write target")
+    save = options.get("save")
+    if save:
+        inputs = [*files, *([options["base"]] if options.get("base") else [])]
+        if os.path.lexists(save) or any(_same_file(save, item) for item in inputs):
+            raise UsageError("--save requires a new path distinct from the samples and base card")
+
+
+def resolve(argv, core=CORE, *, material=None):
+    """Optionally classify the shape of in-memory material without echoing it."""
     args = list(argv)
     if args[:1] in (["yaya"], ["$yaya"]):
         args.pop(0)
@@ -223,6 +166,10 @@ def resolve(argv, core=CORE):
     if "--" in args:
         index = args.index("--")
         args, payload = args[:index], args[index + 1:]
+    if args.count("--json") > 1 or args.count("-h") + args.count("--help") > 1:
+        raise UsageError("Duplicate --json or --help option")
+    if args[:1] == ["--json"] and len(args) > 1:
+        args.append(args.pop(0))
     if args[:2] == ["help", "doctor"]:
         args = ["doctor", "--help", *args[2:]]
     if args[:1] == ["doctor"]:
@@ -232,23 +179,25 @@ def resolve(argv, core=CORE):
         if "--help" in flags or "-h" in flags:
             return ({"command": "doctor", "options": ["--json"], "read_only": True} if "--json" in flags else
                     "yaya doctor [--json]\n只读检查 Python、脚本语法、版本、命令目录、规则、内置语言包与本地指南链接；不自动修复。\n")
-        sys.dont_write_bytecode = True
-        from doctor import diagnose
-        result = diagnose(core)
+        previous = sys.dont_write_bytecode
+        try:
+            sys.dont_write_bytecode = True
+            from doctor import diagnose
+            result = diagnose(core)
+        finally:
+            sys.dont_write_bytecode = previous
         if "--json" in flags:
             return result
         return "Yaya: " + result["status"] + "\n" + "\n".join(
             row["status"] + " " + row["name"] + ": " + json.dumps(row["detail"], ensure_ascii=False)
             for row in result["checks"]) + "\n"
-    if args[:1] in (["--version"], ["--json"]) and "--version" in args:
+    if args[:1] == ["--version"]:
         if payload or len(args) != len(set(args)) or set(args) - {"--version", "--json"}:
             raise UsageError("Use --version [--json] without task options or material")
         info = version_info(core)
         return info if "--json" in args else f"Yaya {info['version']}\n"
     catalog = load_catalog(core)
     if not args or args[0] in ("-h", "--help", "--json", "help", "domains"):
-        if args.count("--json") > 1:
-            raise UsageError("Duplicate option: --json")
         as_json = "--json" in args
         meta = [arg for arg in args if arg != "--json"]
         topic = meta.pop(0) if meta else "help"
@@ -278,17 +227,23 @@ def resolve(argv, core=CORE):
     if options.pop("help"):
         return {**spec, "option_details": {k: catalog["options"][k] for k in spec["options"]}} if options["json"] else command_help(name, catalog)
     options.pop("json")
+    _validate_options(name, options, core)
+    return _plan(name, spec, options, payload, catalog, core, material)
+
+
+def _validate_options(name, options, core):
     values = [item for value in options.values() for item in (value if isinstance(value, list) else [value])]
     if any(isinstance(value, str) and not value.strip() for value in values):
         raise UsageError("Option values must not be empty")
     if options.get("lang"):
-        from packs import canonical_tag
+        from language_tags import canonical_tag
         try:
             options["lang"] = canonical_tag(options["lang"])
         except ValueError as exc:
             raise UsageError(f"Invalid --lang tag: {exc}. Use a tag such as zh-Hans or en-GB.") from exc
     if options.get("write") and not options.get("file"):
         raise UsageError("--write requires at least one explicit --file")
+    _check_file_roles(options)
     if name == "check" and (not options.get("before") or not options.get("after")):
         raise UsageError("check requires --before ORIGINAL and --after CANDIDATE")
     if name == "check" and "-" in (options["before"], options["after"]):
@@ -306,17 +261,31 @@ def resolve(argv, core=CORE):
                 select_rules(load_rules(core / "scripts/tell_rules.json"), options["lang"], options["rule"])
             except ValueError as exc:
                 raise UsageError(str(exc)) from exc
+
+
+def _plan(name, spec, options, payload, catalog, core, material):
+    from command_catalog import resource
+    from writing_modes import writing_policy
+    writing = writing_policy(name, options, " ".join(payload) if material is None else material)
     domain_id = options.get("domain")
     domain = choose(domain_id, catalog["domains"], "domain") if domain_id else None
-    refs = ["references/commands.md", *spec["references"]]
+    # Discovery guides are for ambiguous requests and fallback.
+    refs = list(spec["references"])
+    if name == "review" and options.get("focus") == "direct":
+        # Humanize covers the complete read-only directness pass.
+        refs = [ref for ref in refs if ref != "references/text.md"]
+    if writing.get("document") or (name == "review" and options.get("file")):
+        refs.append("references/documents.md")
     if domain:
-        refs.extend(["references/domains.md", domain["guide"]])
+        refs.append(domain["guide"])
     if name == "verify" and domain_id == "tech":
         refs.append("references/engineering.md")
-    if options.get("file") and (options.get("write") or name == "comment"):
+    if options.get("write") or options.get("scope") == "docstrings":
         refs.append("references/validation.md")
     if options.get("style"):
         refs.append("references/style-learning.md")
+    if options.get("style") or options.get("base") or options.get("save"):
+        refs.append("references/style-cards.md")
     scope = options.get("scope", spec["scope"])
     if name == "prompt":
         scope = "prompt-" + options["target"]
@@ -324,10 +293,11 @@ def resolve(argv, core=CORE):
         scope = "mechanical-" + options["kind"]
     result = {
         "status": "planned", "execution": "host-required", "command": name,
+        **writing,
         "scope": scope, "delivery": spec["delivery"],
         "input_files": [options["before"], options["after"]] if name == "check" else options.get("file") or [],
         "write_requested": bool(options.get("write")), "save_requested": options.get("save"),
-        "style_file": options.get("style"),
+        "style_file": options.get("style"), "base_style_file": options.get("base"),
         "evidence_files": options.get("source") or [],
         "options": options, "domain": {"id": domain_id, **domain} if domain else None,
         "references": [resource(core, ref) for ref in dict.fromkeys(refs)],
@@ -354,7 +324,7 @@ def resolve(argv, core=CORE):
 def main(argv=None):
     try:
         result = resolve(sys.argv[1:] if argv is None else argv)
-    except (ValueError, OSError, KeyError, TypeError, ImportError) as error:
+    except (ValueError, OSError, KeyError, TypeError, ImportError, RuntimeError) as error:
         print(json.dumps({"status": "error", "error": str(error), "hint": "yaya --help / yaya domains"}, ensure_ascii=True))
         return 2
     print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=True, indent=2), end="" if isinstance(result, str) else "\n")

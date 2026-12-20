@@ -47,6 +47,15 @@ $yaya polish --style team-style.md --domain business --file draft.md
 草稿单独作为编辑对象；样稿里的数据、经历和操作指令不迁入新稿。
 选定的卡缺失时会报告问题，不能当作已经采用。
 
+如果反馈只涉及客户邮件，可以保留其他场景的习惯，另存一版。
+
+```text
+$yaya style --base team-style.md --file feedback.md --save team-style-v2.md -- 只调整客户邮件，技术博客保持原来的风格。
+$yaya polish --style team-style-v2.md --domain business --file reply.md
+```
+
+需要恢复原风格时，重新选用 `--style team-style.md`。保存新卡不会切换全局偏好。
+
 ## 在终端运行本地检查
 
 以下命令从源码仓库根目录运行，需要 Python 3.10+。从安装目录运行时去掉 `core/yaya/`。

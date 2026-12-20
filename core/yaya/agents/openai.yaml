@@ -1,4 +1,4 @@
 interface:
   display_name: "Yaya · 牙牙学语"
-  short_description: "短命令选择润色、核对、注释与提示词；内置五类领域规则，支持自然语言组合与帮助查询"
+  short_description: "按任务自动选择日常润色、专业编辑或风格学习，支持独立的只读审阅与核对"
   default_prompt: "$yaya --help"

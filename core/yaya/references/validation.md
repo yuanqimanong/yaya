@@ -8,15 +8,19 @@ Before editing, snapshot the selected current working-tree files, including exis
 
 ```text
 python scripts/edit_evidence.py start PROJECT SNAPSHOT --target src/item.py:comments --target docs/run.md:prose --target docs/run.md:manual
-python scripts/edit_evidence.py check SNAPSHOT --target src/item.py:comments
-python scripts/edit_evidence.py check SNAPSHOT --target docs/run.md:prose
+python scripts/edit_evidence.py check SNAPSHOT --target src/item.py:comments --target docs/run.md:prose
 python scripts/edit_evidence.py check SNAPSHOT --target docs/run.md:manual --disposition accepted --note "Reviewed changed claims against config.py:42 and sample response api-01."
 python scripts/edit_evidence.py summary SNAPSHOT
 ```
 
 Paths use forward slashes relative to PROJECT. Choose a new snapshot directory outside the selected files. Include every intended check as a target; additions/deletions and mixed-mode editing chains need a separate explicit manifest/review. This helper does not discover arbitrary dependencies or replace project tests. It supports non-Git directories and records unavailable Git metadata as null.
 
-Checks bind raw before/candidate SHA-256, format details, tool/dependency hashes, tool version, Python version, command/options, and UTC times. Reports are append-only. Summary rechecks the snapshot, current candidate, and tools. Content or tool changes make a previous report **unverified**, even when its old status was passed. Save actual external check commands/versions/results similarly. A JSON record is local audit evidence, not a signed provenance assertion.
+Repeat `--target` to check multiple mechanical targets in one pass. Each gets a
+separate record. Use one target for a grant or manual disposition. A batch may
+leave earlier records if interrupted. Run `summary` to verify every snapshot and
+identify missing or stale results.
+
+Checks use the captured bytes directly and reread files to detect changes. Reports bind raw before/candidate SHA-256, format details, tool/dependency hashes, tool version, Python version, command/options, and UTC times. Reports are append-only. Summary rechecks the snapshot, current candidate, and tools. Content or tool changes make a previous report **unverified**, even when its old status was passed. Save actual external check commands/versions/results similarly. A JSON record is local audit evidence, not a signed provenance assertion.
 
 Count **passed**, **failed**, **unsupported**, **manual_review**, and **unverified** separately. Manual acceptance is never a mechanical pass; unsupported needs an actual substitute or remains unsupported. Unexecuted checks remain unverified. A failed check stays open until a fresh pass on the repaired candidate or an explicit content-bound exclusion with evidence/reason (`--disposition excluded --note ...`). Accepted or unresolved manual notes do not close it. Preserve all earlier failures. `complete` is deliberately conservative: only all-mechanical-pass tasks return true; manual/excluded tasks require reading their dispositions.
 
@@ -86,7 +90,7 @@ month names, ambiguous day-first dates and date-to-event associations need revie
 outside protected spans. It recognizes decimal and scientific numerals (such as
 `1e-3`), selected currency prefixes/suffixes, scales such as `million` and `万`,
 percentages/percentage points/basis points, and common time, storage and rate units.
-The finite inventory is in `scripts/prose_scan.py`; it is not an arbitrary unit parser.
+The finite inventory is in `scripts/prose_quantities.py`; it is not an arbitrary unit parser.
 
 Changes such as `USD 5 million` to `EUR 5 billion`, `1e-3` to `1e+3`, or `8 MiB`
 to `8 GiB` fail the number check. Surrounding wording may change. Whole sentences

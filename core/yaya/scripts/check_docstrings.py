@@ -12,15 +12,15 @@ import argparse
 import ast
 import codecs
 import doctest
-import io
 import json
 from pathlib import Path
 import re
 import sys
 import tokenize
 
-from check_comments import UnsupportedSource, _snapshot
-from edit_evidence import bound_check, content_info, digest, exact_grant, strict_json
+from check_evidence import bound_check, content_info, digest, exact_grant
+from python_source import UnsupportedSource, parse_source
+from runtime_io import strict_json
 
 LIMITATIONS = [
     "Only UTF-8 .py/.pyi accepted by the running interpreter; selected docstrings must be single STRING tokens.",
@@ -33,25 +33,21 @@ LIMITATIONS = [
 
 
 def parse(data, filename):
-    source = _snapshot(data, filename)
+    source = parse_source(data, filename)
     if source.encoding not in {"utf-8", "utf-8-sig"}:
         raise UnsupportedSource("Docstring mode supports UTF-8 only; the declared source encoding differs.")
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeError as exc:
-        raise UnsupportedSource("Docstring mode supports UTF-8 only; use a byte-preserving language-aware alternative.") from exc
-    tree = ast.parse(text, filename=filename)
-    lines = text.split("\n")
+    tree = source.tree
+    lines = source.text.split("\n")
     offsets = [0]
     for line in lines[:-1]:
         offsets.append(offsets[-1] + len((line + "\n").encode("utf-8")))
-    payload = data[3:] if data.startswith(codecs.BOM_UTF8) else data
-    tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    payload = data[len(source.bom):]
+
     def token_offset(position):
         line, column = position
         return offsets[line - 1] + len(lines[line - 1][:column].encode("utf-8"))
     strings = {(token_offset(tok.start), token_offset(tok.end)): tok.string
-               for tok in tokens if tok.type == tokenize.STRING}
+               for tok in source.tokens if tok.type == tokenize.STRING}
     docs = {}
     def visit(node, owners=()):
         scoped = isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
@@ -97,11 +93,10 @@ def shape(literal):
     return match[1], match[2]
 
 
-def _check(before, after, grant):
+def _check(before, after, grant, old, new):
     before, after = Path(before), Path(after)
     if before.suffix.lower() not in {".py", ".pyi"}:
         return {"status": "unsupported", "reason": "Use a host-language parser, exact diff review, and actual project checks."}
-    old, new = before.read_bytes(), after.read_bytes()
     try:
         old_tree, old_payload, old_docs = parse(old, str(before))
     except (UnsupportedSource, SyntaxError, tokenize.TokenError) as exc:
@@ -163,7 +158,9 @@ def _check(before, after, grant):
 
 
 def check_files(before, after, grant=None):
-    result = bound_check(before, after, __file__, lambda: _check(before, after, grant), options={"allow": grant})
+    result = bound_check(before, after, __file__,
+                         lambda old, new: _check(before, after, grant, old, new),
+                         options={"allow": grant})
     result["limitations"] = LIMITATIONS
     return result
 

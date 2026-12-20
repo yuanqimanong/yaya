@@ -85,10 +85,11 @@ class ReleaseBuildTests(unittest.TestCase):
             "yaya/agents/openai.yaml", "yaya/references/text.md",
             "yaya/references/comments.md", "yaya/references/prompts.md",
             "yaya/references/style-learning.md", "yaya/references/language-packs.md",
-            "yaya/references/humanize.md",
+            "yaya/references/humanize.md", "yaya/references/documents.md", "yaya/references/style-cards.md",
             "yaya/references/engineering.md", "yaya/references/validation.md", "yaya/references/authorship.md",
             "yaya/languages/en/PATTERNS.md", "yaya/languages/zh-Hans/PATTERNS.md",
-            "yaya/catalog.json", "yaya/scripts/yaya.py", "yaya/references/commands.md",
+            "yaya/catalog.json", "yaya/scripts/yaya.py", "yaya/scripts/writing_modes.py", "yaya/references/commands.md",
+            "yaya/scripts/review_draft.py",
             "yaya/references/domains.md", "yaya/references/verify.md",
             "yaya/references/check.md", "yaya/references/scan.md",
             *{f"yaya/references/domains/{name}.md" for name in ("tech", "finance", "data", "academic", "business")},
@@ -235,6 +236,11 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertEqual(resolved["domain"]["id"], "finance")
         self.assertTrue(all(Path(ref).is_relative_to(core) for ref in resolved["references"]))
         self.assertTrue(all(Path(ref).is_file() for ref in resolved["references"]))
+        card = self.run_script(script, "human", "--file", "article.md", "--style", "voice.md")
+        self.assertEqual(card.returncode, 0, card.stderr)
+        refs = [Path(path) for path in json.loads(card.stdout)["references"]]
+        self.assertTrue({"documents.md", "style-cards.md"} <= {path.name for path in refs})
+        self.assertTrue(all(path.is_relative_to(core) and path.is_file() for path in refs))
 
     def test_output_cannot_escape_into_sources_through_dotdot(self):
         # An existing parent makes this a real filesystem alias on every platform.
@@ -343,6 +349,25 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("Required runtime file missing", run.stderr)
         self.assertFalse(output.exists())
+
+    def test_runtime_guide_and_syntax_errors_never_publish_a_partial_build(self):
+        for name, contents in (("references/validation.md", None),
+                               ("references/text.md", "[broken](missing.md)"),
+                               ("scripts/check_rewrite.py", "def broken(:\n")):
+            with self.subTest(name=name):
+                source = self.scratch / ("incomplete-" + Path(name).stem)
+                shutil.copytree(self.source, source)
+                path = source / "core/yaya" / name
+                if contents is None:
+                    path.unlink()
+                else:
+                    path.write_text(contents, encoding="utf-8")
+                output = source / "dist"
+                run = self.run_script(source / "scripts/build_release.py", "--output", output)
+                self.assertEqual(run.returncode, 1)
+                self.assertIn(path.name, run.stderr)
+                self.assertNotIn("Traceback", run.stderr)
+                self.assertFalse(output.exists())
 
     def test_invalid_command_default_prevents_release(self):
         source = self.scratch / "bad command catalog"

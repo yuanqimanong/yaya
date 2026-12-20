@@ -7,7 +7,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from test_commands import CORE, ROOT, commands
+
+ROOT = Path(__file__).resolve().parents[1]
+CORE = ROOT / "core/yaya"
+sys.path.insert(0, str(CORE / "scripts"))
+import yaya as commands
 
 
 class DoctorTests(unittest.TestCase):
@@ -58,6 +62,14 @@ class DoctorTests(unittest.TestCase):
         process = self.run_doctor("--json")
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertFalse(list(self.core.rglob("*.pyc")))
+
+    def test_runtime_and_skill_version_must_agree(self):
+        path = self.core / "SKILL.md"
+        path.write_text('---\nmetadata:\n  version: "99.0.0"\n---\n', encoding="utf-8")
+        run = self.run_doctor("--json")
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("version", [item["name"] for item in json.loads(run.stdout)["checks"]
+                                  if item["status"] == "failed"])
 
     def test_damaged_catalog_and_broken_guide_are_reported_separately(self):
         (self.core / "catalog.json").write_text("{broken", encoding="utf-8")

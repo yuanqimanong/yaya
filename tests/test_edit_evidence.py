@@ -20,9 +20,13 @@ class EvidenceChecks(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         # The temporary project sits inside this repository. Stop Git discovery
         # there so snapshots never record the host checkout's status or diffs.
-        ceiling = patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": str(Path(self.tmp.name).resolve())})
-        ceiling.start()
-        self.addCleanup(ceiling.stop)
+        # Restoring the entire Windows environment can drop empty Git values.
+        key = "GIT_CEILING_DIRECTORIES"
+        if key in os.environ:
+            self.addCleanup(os.environ.__setitem__, key, os.environ[key])
+        else:
+            self.addCleanup(os.environ.pop, key, None)
+        os.environ[key] = str(Path(self.tmp.name).resolve())
         self.root = Path(self.tmp.name) / "project"
         self.root.mkdir()
         self.snapshot = Path(self.tmp.name) / "snapshot"
@@ -31,6 +35,89 @@ class EvidenceChecks(unittest.TestCase):
 
     def start(self, targets=("sample.py:comments",)):
         return evidence.start(self.root, self.snapshot, targets)
+
+    def test_checker_uses_the_bytes_it_hashes_even_during_a_transient_edit(self):
+        from check_comments import check_files
+        candidate = self.root / "candidate.py"
+        candidate.write_bytes(b"x = 2 # changed code\r\n")
+        actual = Path.read_bytes
+        reads = []
+
+        def transient(path):
+            if path == candidate:
+                reads.append(path)
+                if len(reads) == 2:
+                    return b"x = 1 # ordinary edit\r\n"
+            return actual(path)
+
+        with patch.object(Path, "read_bytes", transient):
+            result = check_files(self.source, candidate)
+        self.assertEqual(result["status"], "failed")
+        self.assertFalse(result["evidence"]["inputs_stable"])
+        self.assertEqual(result["superseded_result"]["status"], "failed")
+        self.assertEqual(result["evidence"]["candidate"]["sha256"], evidence.digest(actual(candidate)))
+        self.assertEqual(len(reads), 2)
+
+    def test_many_records_have_linear_snapshot_reads_and_summary_rechecks_every_file(self):
+        names = [f"file-{i}.py" for i in range(12)]
+        for name in names:
+            (self.root / name).write_bytes(b"x = 1 # old\n")
+        targets = [name + ":comments" for name in names]
+        self.start(targets)
+        actual = Path.read_bytes
+        reads = []
+
+        def count(path):
+            if path.parent == self.snapshot / "before":
+                reads.append(path)
+            return actual(path)
+
+        with patch.object(Path, "read_bytes", count):
+            for target in targets:
+                self.assertEqual(evidence.record(self.snapshot, target)["result"]["status"], "passed")
+        self.assertLessEqual(len(reads), 3 * len(names))
+        self.assertTrue(evidence.summarize(self.snapshot)["complete"])
+        (self.snapshot / "before" / names[-1]).write_bytes(b"bad snapshot")
+        with self.assertRaisesRegex(ValueError, "snapshot changed"):
+            evidence.record(self.snapshot, targets[-1])
+        with self.assertRaisesRegex(ValueError, "snapshot changed"):
+            evidence.summarize(self.snapshot)
+
+    def test_batch_checks_use_one_manifest_and_keep_distinct_results(self):
+        targets = ["sample.py:comments", "sample.py:prose"]
+        self.start(targets)
+        self.source.write_bytes(b"y = 1 # new\r\n")
+        with patch.object(evidence, "load_task", wraps=evidence.load_task) as load:
+            entries = evidence.record_many(self.snapshot, targets)
+        self.assertEqual(load.call_count, 1)
+        self.assertEqual([row["result"]["status"] for row in entries], ["failed", "passed"])
+        for invalid in ([], targets * 2, [targets[0], "unplanned.py:comments"]):
+            with self.assertRaises(ValueError):
+                evidence.record_many(self.snapshot, invalid)
+        self.assertEqual(len(list((self.snapshot / "records").glob("*.json"))), 2)
+        run = subprocess.run([sys.executable, str(SCRIPTS / "edit_evidence.py"), "check", str(self.snapshot),
+                                "--target", targets[0], "--target", targets[1]], capture_output=True)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertEqual(json.loads(run.stdout)["records"], [entry["latest"] for entry in evidence.summarize(self.snapshot)["targets"]])
+
+    def test_multi_target_options_are_never_shared_or_silently_ignored(self):
+        targets = ["sample.py:comments", "sample.py:prose"]
+        self.start(targets + ["sample.py:manual"])
+        for kwargs in ({"grant": {}}, {"disposition": "accepted", "note": "one check"}, {"note": "unexpected"}):
+            with self.assertRaises(ValueError):
+                evidence.record_many(self.snapshot, targets, **kwargs)
+        with self.assertRaises(ValueError):
+            evidence.record_many(self.snapshot, [*targets, "sample.py:manual"])
+        self.assertFalse((self.snapshot / "records").exists())
+
+    def test_split_checker_dependencies_are_bound_to_the_evidence(self):
+        self.start(["sample.py:comments", "sample.py:docstrings", "sample.py:prose"])
+        for kind, names in (("comments", {"python_source.py"}), ("docstrings", {"python_source.py"}),
+                            ("prose", {"prose_scan.py", "prose_quantities.py"})):
+            result = evidence.record(self.snapshot, "sample.py:" + kind)["result"]
+            hashes = result["evidence"]["tool"]["sha256"]
+            for name in names | {"check_evidence.py", "runtime_io.py"}:
+                self.assertEqual(hashes[name], evidence.digest((SCRIPTS / name).read_bytes()))
 
     def test_task_start_is_worktree_not_git_head_and_preserves_dirty_work(self):
         for command in (["git", "init", str(self.root)], ["git", "-C", str(self.root), "add", "."],
@@ -171,7 +258,9 @@ class EvidenceChecks(unittest.TestCase):
         self.source.write_bytes(b"\xef\xbb\xbf# old\r\n")
         candidate = self.root / "after.py"
         candidate.write_bytes(b"\xef\xbb\xbf# new\r\n")
-        def operation():
+        def operation(old, new):
+            self.assertEqual(old, self.source.read_bytes())
+            self.assertEqual(new, candidate.read_bytes())
             candidate.write_bytes(b"# changed after validation\n")
             return {"status": "passed"}
         row = evidence.bound_check(self.source, candidate, SCRIPTS / "check_comments.py", operation)
@@ -213,7 +302,8 @@ class EvidenceChecks(unittest.TestCase):
 
     def test_bounded_evidence_detects_file_growth(self):
         self.source.write_bytes(b"a" * 16)
-        def operation():
+        def operation(old, new):
+            self.assertEqual(old, new)
             self.source.write_bytes(b"b" * 17)
             return {"status": "passed"}
         row = evidence.bound_check(self.source, self.source, SCRIPTS / "check_comments.py",

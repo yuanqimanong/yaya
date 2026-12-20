@@ -9,15 +9,15 @@ Requires Python 3.10+. A pass checks the edit boundary, not comment accuracy.
 
 from __future__ import annotations
 
-import ast
-import codecs
-import io
 import json
 from pathlib import Path
 import re
 import sys
 import tokenize
 from dataclasses import dataclass
+
+from check_evidence import bound_check
+from python_source import UnsupportedSource, parse_source
 
 
 LIMITATIONS = [
@@ -61,10 +61,6 @@ class Snapshot:
     bom: bytes
 
 
-class UnsupportedSource(Exception):
-    """The source cannot be checked conservatively with this interpreter."""
-
-
 def _lf_lines(value):
     """Split only at LF; retain CR and every other source character verbatim."""
     separator = b"\n" if isinstance(value, bytes) else "\n"
@@ -75,32 +71,19 @@ def _lf_lines(value):
 
 
 def _snapshot(data: bytes, filename: str) -> Snapshot:
-    if re.search(rb"\r(?!\n)", data):
-        raise UnsupportedSource("Lone-CR newlines cannot be checked.")
-    try:
-        encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
-        encoding = codecs.lookup(encoding).name
-        text = data.decode(encoding)
-        # Validate with the same interpreter that supplies tokenize.
-        ast.parse(data, filename=filename)
-        tokens = list(tokenize.tokenize(io.BytesIO(data).readline))
-    except (SyntaxError, UnicodeError, LookupError, ValueError, tokenize.TokenError) as exc:
-        raise UnsupportedSource(
-            f"Source is not valid Python for this interpreter ({type(exc).__name__})."
-        ) from exc
-
-    bom = codecs.BOM_UTF8 if data.startswith(codecs.BOM_UTF8) else b""
+    source = parse_source(data, filename)
+    encoding, bom = source.encoding, source.bom
     payload = data[len(bom) :]
     fragment_encoding = "utf-8" if encoding == "utf-8-sig" else encoding
     lines = _lf_lines(payload)
-    text_lines = _lf_lines(text)
+    text_lines = _lf_lines(source.text)
     if len(lines) != len(text_lines):
         raise UnsupportedSource("Source encoding does not preserve physical line boundaries.")
 
     comments: dict[int, Comment] = {}
     protected: set[int] = set()
     interpolation_depth = 0
-    for token in tokens:
+    for token in source.tokens:
         token_name = tokenize.tok_name.get(token.type)
         if token_name in {"FSTRING_START", "TSTRING_START"}:
             interpolation_depth += 1
@@ -157,18 +140,12 @@ def _result(status: str, **details) -> dict:
     return {"status": status, "language": "python", **details, "limitations": LIMITATIONS}
 
 
-def _check_files(before: Path | str, after: Path | str) -> dict:
-    """Read two files and return a JSON-serializable result without modifying them."""
-    before, after = Path(before), Path(after)
-    if before.suffix.lower() not in {".py", ".pyi"}:
+def _check_bytes(before, after, original_bytes, candidate_bytes):
+    if Path(before).suffix.lower() not in {".py", ".pyi"}:
         return _result(
             "unsupported",
             reason="Only Python .py/.pyi baselines are supported; use a host-language parser and review the candidate diff.",
         )
-    try:
-        original_bytes, candidate_bytes = before.read_bytes(), after.read_bytes()
-    except OSError as exc:
-        return _result("unsupported", reason=f"Cannot read input files ({type(exc).__name__}).")
     try:
         original = _snapshot(original_bytes, str(before))
     except UnsupportedSource as exc:
@@ -204,8 +181,7 @@ def _check_files(before: Path | str, after: Path | str) -> dict:
 
 
 def check_files(before: Path | str, after: Path | str) -> dict:
-    from edit_evidence import bound_check
-    return bound_check(before, after, __file__, lambda: _check_files(before, after))
+    return bound_check(before, after, __file__, lambda old, new: _check_bytes(before, after, old, new))
 
 
 def main(argv: list[str] | None = None) -> int:

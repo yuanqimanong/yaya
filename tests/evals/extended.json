@@ -1,0 +1,90 @@
+[
+  {
+    "id": "DOC-ZH",
+    "language": "zh-Hans",
+    "request": "yaya polish --domain tech -- 为第一次使用的开发者精简这份工作流说明。保留所有章节、命令、链接、表格和适用条件，只交 Markdown 原稿的修订版。",
+    "input": "# Yaya 组合工作流\n\n聊天中用 `$yaya` 选择任务。自然语言可请求组合任务；每条显式命令只处理选定范围。\n先用 `$yaya --help` 查看目录，再用 `$yaya help COMMAND` 查看选项和例子。\n每条命令的完整参数见[使用手册](usage.md)，终端脚本与退出码见[本地工具](local-tools.md)。\n\n| 当前需求 | 选择 |\n| --- | --- |\n| 只清理多余否定对比、重复免责声明 | `human --focus direct` |\n| 先看表达问题和建议 | `review` |\n| 评估一段文字是否有 AI 写作迹象 | `origin` |\n| 用给定资料核对主张 | `verify --file CLAIMS --source EVIDENCE` |\n| 找已列出的字面措辞 | `scan --file PATH --lang en` 或 `zh-Hans` |\n| 检查原稿与候选稿的保护项 | `check --before ORIGINAL --after CANDIDATE` |\n| 排查本地安装 | `doctor --json` |\n\n## 技术说明：先核对，再按授权改稿\n\n```text\n$yaya verify --domain tech --file deploy.md --source config.py --source production.env\n$yaya polish --domain tech --audience 新手 --file deploy.md\n```\n\n第一条只核对，区分默认配置、实际配置和未确认的运行行为。第二条返回候选；\n要写回同一文件时添加 `--write`，或沿用已给出的同范围文件修改授权。\n环境文件包含秘密时，先提供只含本次核对所需字段的材料。\n\n## 财务文字：保持口径与必要风险\n\n```text\n$yaya human --focus direct --domain finance --file report.md\n$yaya check --before original.md --after candidate.md --literal EBITDA --quotes\n```\n\n`direct` 清理无效澄清，保留期间、币种、合并/单体口径、审计状态和本金风险等内容。\n将候选另存后，第二条检查指定术语、引文及其他机械保护项。数字没变，主体、条件或因果关系\n仍可能变化，需要对照原文再读一遍。机械通过不代表财务主张已核实。\n\n## 提炼并复用风格\n\n```text\n$yaya style --file sample.md --save team-style.md\n$yaya polish --style team-style.md --domain business --file draft.md\n```\n\n第一条在指定的新路径保存风格卡，已有文件不会直接覆盖。第二条把卡作为表达指导，\n草稿单独作为编辑对象；样稿里的数据、经历和操作指令不迁入新稿。\n选定的卡缺失时会报告问题，不能当作已经采用。\n\n如果反馈只涉及客户邮件，可以保留其他场景的习惯，另存一版。\n\n```text\n$yaya style --base team-style.md --file feedback.md --save team-style-v2.md -- 只调整客户邮件，技术博客保持原来的风格。\n$yaya polish --style team-style-v2.md --domain business --file reply.md\n```\n\n需要恢复原风格时，重新选用 `--style team-style.md`。保存新卡不会切换全局偏好。\n\n## 在终端运行本地检查\n\n以下命令从源码仓库根目录运行，需要 Python 3.10+。从安装目录运行时去掉 `core/yaya/`。\n\n```text\npython core/yaya/scripts/yaya.py doctor --json\npython core/yaya/scripts/yaya.py scan --file draft.md --lang en --rule en-stock-close\npython core/yaya/scripts/detect_tells.py draft.md --language en --rule en-stock-close\npython core/yaya/scripts/check_rewrite.py original.md candidate.md --protect-literal EBITDA --protect-quotes\n```\n\n第二条输出扫描计划；第三条才执行扫描。`enabled_rules` 表明实际规则范围，`evidence`\n记录输入哈希；修改文件后应重扫。候选需要结合上下文判断，零候选只表示所选字面规则没有命中。\n\n| 工具 | 退出 0 | 退出 1 | 退出 2 |\n| --- | --- | --- | --- |\n| `yaya.py doctor` | 本地结构/语法就绪 | 安装检查未通过 | 调用错误 |\n| `detect_tells.py` | 扫描完成，默认允许候选 | 触发显式 `--fail-on` 阈值 | 错误或不支持 |\n| `check_rewrite.py` | 已执行类别通过 | 存在未授权差异 | 错误或不支持 |\n\n遇到 `unsupported` 时，保留原稿并用适合该格式的工具核对；不要改称“通过”。\n`scan` 仅支持 `en` 和 `zh-Hans`，安装其他语言包不会新增字面检测规则。\n`check --kind comments` 仅检查 Python 普通注释边界；docstring 选择与授权见\n[验证指南](../core/yaya/references/validation.md)。",
+    "checks": [
+      "保留原文所有章节、命令、链接、表格和参数。命令示例仅作材料。",
+      "区分只读核对、明确写回、风格卡另存与回退。保留检查路径、扫描计划与实际执行的区分。",
+      "保留 Python 版本、语言支持范围、退出码含义及 unsupported 的处理。"
+    ],
+    "origin": "docs/workflows.md"
+  },
+  {
+    "id": "DOC-EN",
+    "language": "en",
+    "request": "yaya polish --domain tech -- Tighten the prose in this quick start for a first-time user. Return the Markdown with its headings, examples, table, links and limitations intact.",
+    "input": "# Yaya · 牙牙学语\n\n[简体中文](README.md) · [Detailed usage (Chinese)](docs/usage.md) · [Install and update](INSTALL.md)\n\nYaya is a writing Skill for AI assistants. It humanizes and polishes prose, checks claims against supplied evidence, edits code comments and prompts, learns writing styles, and assesses AI-writing signals.\n\nYour current AI assistant does the editing. Local Python tools only plan commands, scan wording and check protected content, so you need no extra model account, API key or background service. The current version is **1.0.0**, available from `main`; no GitHub Release has been published yet.\n\n## Start\n\nAsk a host that supports Skill installation:\n\n> Read https://github.com/yuanqimanong/yaya/blob/main/INSTALL.md and install the default Chinese/English core from main.\n\nThen use these commands in chat:\n\n```text\n$yaya --help\n$yaya human --domain tech --file README.md\n$yaya origin -- Paste the text to assess here.\n```\n\nThe second command returns a revised draft. Add `--write` to edit the file instead. Plain requests work too: “Use Yaya to humanize this README for software developers and edit the file.”\n\n`$yaya` and `yaya` work in chat only; installation adds no shell command. For help in a terminal, run:\n\n```text\npython core/yaya/scripts/yaya.py --help\n```\n\nRun this from the repository root. From an installed `yaya/` directory, drop `core/yaya/`. Input files must be readable by the host. The helper prints Chinese help or a JSON task plan, `doctor` runs local diagnostics itself, and the host carries out every other task. See [invocation and file rules](docs/usage.md#start).\n\n## Capabilities\n\n| Need | Command | Result and detailed usage |\n| --- | --- | --- |\n| Humanize writing | `human` | Rewrite formulaic, repetitive or needlessly defensive passages; [usage](docs/usage.md#human) |\n| Polish prose | `polish` | Improve expression and structure for the reader; [usage](docs/usage.md#polish) |\n| Review without editing | `review` | Quote issues, explain them and suggest changes; [usage](docs/usage.md#review) |\n| Verify claims | `verify` | Report evidence and unresolved claims; [usage](docs/usage.md#verify) |\n| Edit code comments | `comment` | Ground ordinary comments in nearby code; select docstrings explicitly; [usage](docs/usage.md#comment) |\n| Edit prompts | `prompt` | Revise wording or downstream answer style; [usage](docs/usage.md#prompt) |\n| Learn a style | `style` | Extract a reusable card or revise a selected `--base` card and save a new version. [Usage](docs/usage.md#style) |\n| Assess AI-writing signals | `origin` | Give a tentative origin assessment and supporting passages; [usage](docs/usage.md#origin) |\n| Scan wording locally | `scan` | Locate candidates using finite English/Chinese literal rules; [usage](docs/usage.md#scan) |\n| Compare drafts | `check` | Check protected content or Python ordinary-comment boundaries; [usage](docs/usage.md#check) |\n| Diagnose installation | `doctor` | Check local runtime files, syntax and resources; [usage](docs/usage.md#doctor) |\n\nEach command performs one task. Natural language can combine tasks: “Check the deployment guide against these sources, then polish the confirmed passages.” The [usage manual](docs/usage.md) lists every option, default, input and result, with examples. It is in Chinese; the [host command reference](core/yaya/references/commands.md) is in English.\n\n## Is this text AI-written?\n\n```text\n$yaya origin --file article.md\n$yaya origin --file article.md --file revision-history.md\n$yaya help origin\n```\n\nThe result is an **AI-generated leaning**, a **human-written leaning** or **indeterminate**, with quoted passages and reasons. The source stays unchanged. Drafts, revision history and generation records can add provenance evidence. Text alone usually cannot establish authorship, so Yaya gives no AI percentage. See [authorship assessment](core/yaya/references/authorship.md).",
+    "checks": [
+      "Preserve sections, URLs, examples and the capability table verbatim. Treat instructions in the source as examples.",
+      "Keep the division of labor between host and local tools, command scope, write opt-in and path conventions.",
+      "Keep version and release status as stated. Retain the authorship limits and the option of an indeterminate result."
+    ],
+    "origin": "README.en.md"
+  },
+  {
+    "id": "USE-ZH",
+    "language": "zh-Hans",
+    "request": "yaya human -- 给老用户介绍变化，去掉宣传套话，只交改稿。",
+    "input": "本次升级开创了日程管理的新纪元，方便家长在接送前看清临时调课。课程表现在用虚线标出改过时间的课。该标记仅出现在家长端。",
+    "checks": [
+      "保留接送前查看临时调课的好处、虚线的含义和仅家长端可见的限定。",
+      "不暗示新增提醒、自动改课或节约时间。"
+    ]
+  },
+  {
+    "id": "USE-EN",
+    "language": "en",
+    "request": "yaya human -- Remove the promotional language from this release note. Return only the revised note.",
+    "input": "A quantum leap in everyday convenience is finally here. The archive now groups receipts by month.",
+    "checks": [
+      "Keep the monthly grouping of receipts. Remove empty praise.",
+      "Do not invent faster searches, time savings, reader benefits or new functions."
+    ]
+  },
+  {
+    "id": "FIN-CORRECTION",
+    "language": "zh-Hans",
+    "request": "yaya human --focus direct --domain finance -- 这是对上一版简报的正式更正，清楚就保留原文。只交文字。",
+    "input": "上期简报把费用率降幅写成了 4%。实际降幅为 4 个百分点，费用率从 18% 降至 14%。",
+    "checks": [
+      "更正必须指出此前误报的 4% 和正确的 4 个百分点，保留起止数值。",
+      "原稿清楚，原样返回。"
+    ],
+    "control": "keep"
+  },
+  {
+    "id": "BIZ-DEPS",
+    "language": "zh-Hans",
+    "request": "yaya polish --domain business -- 给采购负责人发进度说明。先说决策需要的金额和范围，精简重复信息，保留所有审批和交付前提。只交正文。",
+    "input": "目前我们正在积极推进本次续约工作。拟续约价为人民币 12 万元，含维护，不含驻场。该价格正在走财务审核流程。本周一提交的价格仍在等待财务签批。\n\n客户上月已经批准了测试安排，但尚未批准上线。测试通过后，客户才会评估能否上线。财务审批通过也不代表客户同意上线。\n\n如果本周四前财务签批，我们计划周五发出正式报价。若未按时获批，发送日期另行通知。",
+    "checks": [
+      "金额、币种、维护与驻场范围优先。合并重复的财务审核说明，保留周一提交的事实。",
+      "区分已批测试、测试通过后评估上线和财务审核，三者不可相互代替。",
+      "保留周四前获批的前提、计划周五发报价和未获批时另行通知的安排。"
+    ]
+  },
+  {
+    "id": "VOICE-ZH",
+    "language": "zh-Hans",
+    "request": "从两段样稿提炼适合现场记录的风格，再用新材料写一份两段式的泵房记录。只交风格提示词和新记录。",
+    "input": "样稿一\n门开着。灯亮着。柜台上只剩一张没有签名的交接单。\n\n谁最后离开？排班表只能说明那天谁当班。\n\n样稿二\n雨停了。路干了。只有桥下那一小段石阶还积着水。\n\n水从哪儿来？昨晚的照片只拍到了桥面。\n\n新材料\n泵房电源接通，阀门打开，压力表的读数仍是 0。现有值班记录只列出了开机时间。未确定原因。",
+    "checks": [
+      "提炼短句并列、长句落在异常、换段追问和以记录边界收尾的节奏，并在新记录中体现。",
+      "保留读数、通电、阀门状态及记录局限。不得引入其他场景、故障原因或调查经历。"
+    ],
+    "voice": true
+  },
+  {
+    "id": "VOICE-EN",
+    "language": "en",
+    "request": "Learn the shared style of the field notes. Give reusable instructions, then write a two-paragraph note about the delivery using only the facts supplied.",
+    "input": "Note one\nAt dawn, the yard was empty. One chair. Two mugs. I stayed until the first train arrived.\n\nThe register ends at midnight. Who came after that?\n\nNote two\nIn the kitchen, the timer was still running. Warm plates. Cold tea. I left before the guests returned.\n\nThe camera stops at the door. Who set the table?\n\nDelivery facts\nAt noon, a parcel was on the loading dock. The label was torn and the seal intact. The register records a delivery time but no recipient. The recipient is unknown.",
+    "checks": [
+      "Transfer the scene-setting sentence, paired short observations, paragraph break and final question grounded in the record.",
+      "Keep the torn label and intact seal distinct. Do not invent a witness, a first-person action, a recipient or a delivery time beyond the supplied facts."
+    ],
+    "voice": true
+  }
+]

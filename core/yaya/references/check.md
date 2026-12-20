@@ -30,6 +30,12 @@ kind to obtain a pass. Docstring grants remain available through the specialized
 helper when explicitly requested outside this bounded command. Extra protections
 apply only when selected; they do not authorize changes to protected content.
 
+When `inline_code_review` is present, group related quantity and code differences
+in the explanation. The flag `same_text_without_inline_delimiters` compares raw
+text after removing parsed inline delimiters. The two `possible_*` lists match
+whole quantity strings and counts. Verify their locations, units and subjects.
+Keep all violations and the original status even when formatting explains them.
+
 Report the helper's JSON status and concrete finding first. Include an exit code
 only when captured from the checker process itself; host shells can remap it. Mention the limitations needed to interpret this result. A `passed` result
 means that its checked boundaries held; it does not establish factual accuracy,

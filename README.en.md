@@ -2,9 +2,15 @@
 
 [简体中文](README.md) · [Detailed usage (Chinese)](docs/usage.md) · [Install and update](INSTALL.md)
 
-Yaya is a writing Skill for AI assistants. It humanizes and polishes prose, checks claims against supplied evidence, edits code comments and prompts, learns writing styles, and assesses AI-writing signals.
+Yaya is a writing Skill for AI assistants. It humanizes and polishes prose, checks claims against supplied evidence, edits code comments and prompts, and learns writing styles. On request, it can also review the text and any records you supply for evidence of AI involvement.
 
-Your current AI assistant does the editing. Local Python tools only plan commands, scan wording and check protected content, so you need no extra model account, API key or background service. The current version is **1.0.0**, available from `main`; no GitHub Release has been published yet.
+Your current AI assistant does the editing. Local Python tools plan tasks, scan wording and check protected content. You need no extra model account, API key or background service. The core version in this tree is **1.3.0**.
+
+## Automatic editing modes
+
+Describe the job in your own words. **Lite** handles everyday edits. **Professional** selects guidance for a domain, file, technical task or complex document. It chooses a compact or full review for complex rewrites, with extra checks for figures, responsibilities and exceptions. **Style** learns from samples or applies a style card while preserving the target's facts and document constraints. Keeping your existing voice alone needs no card.
+
+Authorship assessment (`origin`) is a separate, on-request, read-only task. See [routing and review criteria](docs/usage.md#modes).
 
 ## Start
 
@@ -40,15 +46,15 @@ Run this from the repository root. From an installed `yaya/` directory, drop `co
 | Verify claims | `verify` | Report evidence and unresolved claims; [usage](docs/usage.md#verify) |
 | Edit code comments | `comment` | Ground ordinary comments in nearby code; select docstrings explicitly; [usage](docs/usage.md#comment) |
 | Edit prompts | `prompt` | Revise wording or downstream answer style; [usage](docs/usage.md#prompt) |
-| Learn a style | `style` | Extract a reusable style card and optionally save it; [usage](docs/usage.md#style) |
-| Assess AI-writing signals | `origin` | Give a tentative origin assessment and supporting passages; [usage](docs/usage.md#origin) |
+| Learn a style | `style` | Extract a reusable card or revise a selected `--base` card and save a new version. [Usage](docs/usage.md#style) |
+| Review authorship evidence | `origin` | Explain the evidence for AI involvement and what remains uncertain. [Usage](docs/usage.md#origin) |
 | Scan wording locally | `scan` | Locate candidates using finite English/Chinese literal rules; [usage](docs/usage.md#scan) |
 | Compare drafts | `check` | Check protected content or Python ordinary-comment boundaries; [usage](docs/usage.md#check) |
 | Diagnose installation | `doctor` | Check local runtime files, syntax and resources; [usage](docs/usage.md#doctor) |
 
 Each command performs one task. Natural language can combine tasks: “Check the deployment guide against these sources, then polish the confirmed passages.” The [usage manual](docs/usage.md) lists every option, default, input and result, with examples. It is in Chinese; the [host command reference](core/yaya/references/commands.md) is in English.
 
-## Is this text AI-written?
+## What can Yaya tell me about AI involvement?
 
 ```text
 $yaya origin --file article.md
@@ -56,7 +62,7 @@ $yaya origin --file article.md --file revision-history.md
 $yaya help origin
 ```
 
-The result is an **AI-generated leaning**, a **human-written leaning** or **indeterminate**, with quoted passages and reasons. The source stays unchanged. Drafts, revision history and generation records can add provenance evidence. Text alone usually cannot establish authorship, so Yaya gives no AI percentage. See [authorship assessment](core/yaya/references/authorship.md).
+The read-only `origin` review explains whether the evidence **leans AI-generated**, **leans human-written** or **is inconclusive**. Text alone usually leaves the question open. Drafts, revision history and generation records may help distinguish human writing, AI proofreading and AI generation. Yaya gives no AI percentage. A phrase flagged by `scan` cannot establish authorship. See [authorship assessment](core/yaya/references/authorship.md).
 
 ## Remove unnecessary defensive wording
 
@@ -112,7 +118,7 @@ Taiwan and Hong Kong differ in vocabulary, character forms and register, so each
 | [Local tools](docs/local-tools.md) | Scans, checks, docstring grants, batch evidence and exit codes (Chinese) |
 | [Install and update](INSTALL.md) | Core and pack installation, checks, updates, removal and rollback |
 | [Design](docs/design.md) / [Contributing](CONTRIBUTING.md) | Architecture, extension and development checks |
-| [Tests](tests/README.md) | Unit tests for the local scripts and release build (Chinese) |
+| [Tests](tests/README.md) | Local helper and release tests, plus 24 English and Chinese writing cases |
 | [Language-pack specification](docs/language-pack-spec.md) | Format, resolution and language contributions |
 
 Run development checks from the repository root with Python 3.10+:

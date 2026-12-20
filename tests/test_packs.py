@@ -17,6 +17,7 @@ import zipfile
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "core" / "yaya" / "scripts" / "packs.py"
+sys.path.insert(0, str(SCRIPT.parent))
 SPEC = importlib.util.spec_from_file_location("yaya_packs", SCRIPT)
 PACKS = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = PACKS

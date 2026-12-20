@@ -7,6 +7,9 @@ notices. Preparing text never sends it, approves a plan or binds an organization
 
 - Make the requested action or supported update easy to find. Keep owner, due date,
   recipient, dependencies and approval state when supplied. Do not invent them.
+- For a quote, lead with the proposed amount and what it covers. Combine progress,
+  pending approval and its consequence in one place. Keep distinct approvals
+  separate. If the reader asked for a decision or status first, lead with that.
 - Distinguish a proposal, estimate, target, commitment and completed delivery. A
   confident tone cannot upgrade “计划”“拟”“待审批” into a promise or accomplishment.
 - Keep price basis, currency, tax/fee treatment, service scope, exclusions and
@@ -17,8 +20,8 @@ notices. Preparing text never sends it, approves a plan or binds an organization
   a routine internal request may be brief. Do not force jokes, excitement or a fixed
   brand personality into all business text.
 
-Original example (edit): “为了进一步推进高效协同，我们希望您能够在周五前确认报价；
-交付时间需在采购审批后确定。” → “请在周五前确认报价；交付时间需在采购审批后确定。”
+Example. “合同正在走审批流程。预计交付日为周五，包含上门调试。合同还需采购审批，
+交付日尚未确定。” → “预计周五交付，含上门调试。合同正待采购审批，交付日尚未确定。”
 
 Preserve: “该功能目前仅向试用账户开放，正式上线时间尚未确定。” Do not present
 the feature as generally available or set an invented launch date.

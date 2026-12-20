@@ -10,8 +10,43 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 CORE = Path(__file__).resolve().parents[1]
-HELPERS = ("yaya.py", "packs.py", "prose_scan.py", "check_rewrite.py", "check_comments.py",
-           "check_docstrings.py", "edit_evidence.py", "detect_tells.py", "doctor.py")
+BUNDLED = ("en", "zh-Hans")
+HELPERS = (
+    "yaya.py", "command_catalog.py", "writing_modes.py", "doctor.py", "runtime_io.py", "packs.py", "language_tags.py",
+    "review_draft.py", "detect_tells.py", "prose_scan.py", "prose_quantities.py", "check_rewrite.py",
+    "python_source.py", "check_comments.py", "check_docstrings.py", "check_evidence.py", "edit_evidence.py",
+)
+REQUIRED_FILES = (
+    "SKILL.md", "LICENSE", "version.json", "catalog.json", "agents/openai.yaml", "scripts/tell_rules.json",
+    *("scripts/" + name for name in HELPERS),
+    # Conditional planner references may not appear in the command catalog.
+    "references/commands.md", "references/domains.md", "references/engineering.md",
+    "references/validation.md", "references/style-learning.md",
+    "references/documents.md", "references/style-cards.md",
+)
+
+
+def skill_version(path: Path) -> str:
+    """Read the repository's simple metadata.version scalar, not arbitrary YAML."""
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    if not lines or lines[0] != "---" or "---" not in lines[1:]:
+        raise ValueError("SKILL.md needs closed YAML frontmatter")
+    header = lines[1:lines.index("---", 1)]
+    metadata = [i for i, line in enumerate(header) if line == "metadata:"]
+    if len(metadata) != 1:
+        raise ValueError("SKILL.md needs one metadata mapping")
+    block = []
+    for line in header[metadata[0] + 1:]:
+        if line and not line[0].isspace():
+            break
+        block.append(line)
+    declarations = [line for line in block if re.match(r"^  version:", line)]
+    if len(declarations) != 1:
+        raise ValueError("SKILL.md needs one metadata.version scalar")
+    match = re.fullmatch(r'''  version: *(?:"([^"]+)"|'([^']+)'|([^\s#]+)) *(?:#.*)?''', declarations[0])
+    if not match:
+        raise ValueError("SKILL.md metadata.version must be a simple scalar")
+    return next(value for value in match.groups() if value is not None)
 
 
 def diagnose(core=CORE):
@@ -30,16 +65,17 @@ def diagnose(core=CORE):
                    "detail": {"version": sys.version.split()[0], "minimum": "3.10"}})
 
     def files():
-        required = ["SKILL.md", "LICENSE", "version.json", "catalog.json", "agents/openai.yaml",
-                    "scripts/tell_rules.json", *("scripts/" + name for name in HELPERS)]
-        missing = [name for name in required if not (core / name).is_file()]
+        missing = [name for name in REQUIRED_FILES if not (core / name).is_file()]
         if missing:
             raise ValueError("Missing runtime files: " + ", ".join(missing))
-        return {"required_files": len(required)}
+        return {"required_files": len(REQUIRED_FILES)}
 
     def version():
         from yaya import version_info
-        return version_info(core)
+        info = version_info(core)
+        if skill_version(core / "SKILL.md") != info["version"]:
+            raise ValueError("SKILL.md metadata.version and version.json disagree")
+        return info
 
     def syntax():
         errors = []
@@ -67,7 +103,7 @@ def diagnose(core=CORE):
     def bundled():
         from packs import validate
         result = {}
-        for tag in ("en", "zh-Hans"):
+        for tag in BUNDLED:
             meta = validate(core / "languages" / tag)
             if meta["id"] != tag:
                 raise ValueError("Bundled language directory and ID disagree: " + tag)
@@ -76,7 +112,7 @@ def diagnose(core=CORE):
 
     def links():
         guides = [core / "SKILL.md", *sorted((core / "references").rglob("*.md"))]
-        guides += [core / "languages" / tag / name for tag in ("en", "zh-Hans")
+        guides += [core / "languages" / tag / name for tag in BUNDLED
                    for name in ("GUIDE.md", "PATTERNS.md")]
         checked = 0
         for guide in guides:

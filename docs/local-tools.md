@@ -2,7 +2,7 @@
 
 [使用手册](usage.md) · [安装与更新](../INSTALL.md) · [保护范围与授权格式](../core/yaya/references/validation.md)
 
-以下命令适用于核心 1.0.0，从源码仓库根目录运行，需要 Python 3.10+，仅使用标准库。在已安装的 `yaya/` 目录运行时，
+以下命令适用于核心 1.3.0，从源码仓库根目录运行，需要 Python 3.10+，仅使用标准库。在已安装的 `yaya/` 目录运行时，
 去掉路径前的 `core/yaya/`。示例文件名与大写占位符要替换成实际路径或值。
 
 ## execution
@@ -18,6 +18,29 @@ python core/yaya/scripts/doctor.py
 ```
 
 诊断不读取待编辑材料，不修复安装。`doctor.py` 始终输出 JSON，`--json` 是兼容开关。
+
+## compact
+
+只有 Professional 需要复核时，任务计划才会给出 `review_strategy` 和 `review_reason`。优先复用现有上下文。若宿主已有独立复核流程，可从 `core/yaya/scripts` 导入以下 Python 接口。正文留在内存中，接口不会读写文件或调用模型。
+
+```python
+from review_draft import DraftReview
+
+import yaya
+
+source = "预计周四交付。\n\n项目 | 进度\n--- | ---\n样机 | 待验收"
+draft = source.replace("预计", "")
+plan = yaya.resolve(["polish"], material=source)
+review = DraftReview("润色进度说明", source, draft, "保留不确定性", review_strategy=plan["review_strategy"])
+prompt = review.prompt()
+# 这里用示例模拟宿主传回的 JSON 字符串
+candidate = review.apply('[["周四交付。","预计周四交付。"]]')
+assert candidate == source
+```
+
+用完整请求、原稿、初稿及有效约束创建一个实例，保留适用的领域要求、用户覆盖和跨文件关系。无法完整传递时在原上下文中复核。`prompt()` 包含全文和检查差异类别。无须修订时返回 `[]`。每处替换都基于同一初稿，锚点必须唯一且互不重叠。遇到 `ValueError` 时舍弃整批替换，保留初稿并在上下文中核实。合成后仍须按任务验证事实和文件保护，不能用修改建议授权差异。
+
+显式传入已按正文更新的计划，能保留领域与多文件信号。旧调用方省略策略时，接口仅根据正文判断深度。完整复核与精简复核沿用同一 JSON 格式。
 
 ## scan
 
@@ -48,7 +71,7 @@ python core/yaya/scripts/check_rewrite.py original.md candidate.md --protect-lit
 | 参数 | 行为 |
 | --- | --- |
 | `before` / `after` | 原稿与候选，均只读；可用 `-` 读 stdin，但不能获得稳定的文件绑定证据。 |
-| `--protect-literal TEXT` | 可重复；保护原稿中指定片段的拼写和出现次数。 |
+| `--protect-literal TEXT` | 可重复。独立检查指定片段的拼写和出现次数。保护 `50` 时仍会拦截 `50 ms` 变成 `50 s`。 |
 | `--protect-quotes` | 额外保护成对双引号、弯引号和中日韩引文。 |
 | `--allow PATH` | 已审阅的具体差异授权 JSON；绑定两版文件哈希和完整差异。 |
 | `--language TAG` | 仅记录元数据，不改变机械保护规则。 |
@@ -57,6 +80,11 @@ python core/yaya/scripts/check_rewrite.py original.md candidate.md --protect-lit
 两份输入中最多一份可从标准输入读取。每个输入最多 2 MiB，须为 UTF-8。保护项包含支持的代码片段、链接及图片角色、表格、占位符、任务状态、
 部分公式、数字、币种、单位、日期时间、范围和比例。完整边界见[验证说明](../core/yaya/references/validation.md)。
 缩进代码块、脚注、多行链接、原始 HTML 等部分结构会返回 `unsupported`；工具只实现 Markdown 子集。
+
+行内代码发生变化时，`inline_code_review` 提供辅助判断。`same_text_without_inline_delimiters` 表示去掉已识别的行内代码分隔符后，全文是否逐字相同。
+`possible_prose_to_code` 和 `possible_code_to_prose` 按完整字面值和出现次数关联两边的变化。
+例如，把正文中的 0 加上反引号后，可以把数字消失和行内代码新增放在一起复核。
+相同数值可能属于不同对象。仍需核对上下文、单位和主体，原始 `violations`、退出码与授权条件保持不变。
 
 用户明确要求改变受保护内容时，先核对请求与实际差异，再准备 `--allow`。按[授权格式](../core/yaya/references/validation.md#exact-grants)
 记录文件 SHA-256 与具体 `changes`，保存后执行：
@@ -113,8 +141,7 @@ python core/yaya/scripts/check_docstrings.py original.py candidate.py --allow ap
 
 ```text
 python core/yaya/scripts/edit_evidence.py start . SNAPSHOT_DIRECTORY --target README.md:prose --target README.md:manual --target core/yaya/scripts/yaya.py:comments
-python core/yaya/scripts/edit_evidence.py check SNAPSHOT_DIRECTORY --target README.md:prose
-python core/yaya/scripts/edit_evidence.py check SNAPSHOT_DIRECTORY --target core/yaya/scripts/yaya.py:comments
+python core/yaya/scripts/edit_evidence.py check SNAPSHOT_DIRECTORY --target README.md:prose --target core/yaya/scripts/yaya.py:comments
 python core/yaya/scripts/edit_evidence.py check SNAPSHOT_DIRECTORY --target README.md:manual --disposition accepted --note "Reviewed the changed wording against the command catalog."
 python core/yaya/scripts/edit_evidence.py summary SNAPSHOT_DIRECTORY
 ```
@@ -124,8 +151,10 @@ python core/yaya/scripts/edit_evidence.py summary SNAPSHOT_DIRECTORY
 | 子命令 | 参数与产物 |
 | --- | --- |
 | `start PROJECT SNAPSHOT` | 重复 `--target PATH:KIND`，保存所选现有文件、Git HEAD/status 与独立差异。PATH 用相对项目的正斜杠路径；KIND 为 `prose`、`comments`、`docstrings` 或 `manual`。 |
-| `check SNAPSHOT` | 必填一个已登记的 `--target PATH:KIND`；可提供 `--allow PATH` 给相应检查器，或用 `--disposition` / `--note` 记录人工判断。 |
+| `check SNAPSHOT` | 选择已登记的 `--target PATH:KIND`，可重复。带 `--allow`、`--disposition` 或 `--note` 时一次只能选一个目标。 |
 | `summary SNAPSHOT` | 重新核对快照、候选与工具哈希，汇总证据状态。 |
+
+单目标保持原有 JSON 结构。多目标共用一次清单读取，按输入顺序返回 `records`，每个目标仍单独保存证据。退出码取各项的最大值。执行中断时可能已保存部分记录，运行 `summary` 查看缺项并核对全部原稿。
 
 `--disposition` 接受 `accepted`、`excluded`、`unresolved`，必须配具体 `--note`。
 人工说明与 `--allow` 不能混用。人工接受记录为 `manual_review`，不是机械通过；
@@ -180,4 +209,4 @@ python core/yaya/scripts/packs.py rollback ja
 | `packs.py` | 操作完成；解析可能为 ready 或 missing，须读 status | invalid / incompatible 或操作错误 | 命令行参数错误 |
 
 检查结果以工具 JSON 与实际进程退出码为准。脚本参数一般可加 `--help`；普通注释检查器采用上面的两个位置参数接口。
-写作行为评测会调用模型，与这些本地检查分开。仓库的 `tests/` 只包含本地脚本和发布构建的确定性单元测试，不调用模型，可用 `python -m unittest discover -s tests -v` 运行。
+`python -m unittest discover -s tests -v` 运行本地工程测试，不调用模型。另有[中英文写作评测](../tests/README.md)，离线脚本只导出材料、汇总人工判断，改稿由所选宿主执行。

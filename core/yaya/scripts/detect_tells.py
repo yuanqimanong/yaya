@@ -9,14 +9,13 @@ from pathlib import Path
 import re
 import sys
 
-from prose_scan import InputError, JsonParser, LIMITATIONS, Unsupported, emit, read_utf8, snapshot
-from packs import strict_json
+from runtime_io import JsonParser, emit, read_object
 
 RULES_PATH = Path(__file__).with_name("tell_rules.json")
 
 
 def load_rules(path=None):
-    data = strict_json((Path(path) if path else RULES_PATH).read_text(encoding="utf-8"), "tell_rules.json")
+    data = read_object(path or RULES_PATH)
     if type(data.get("format_version")) is not int or data["format_version"] != 1:
         raise ValueError("Unsupported tell rule format_version")
     rules = data.get("rules")
@@ -60,6 +59,7 @@ def select_rules(rules, language, rule_ids=None):
 
 
 def detect(text, language, rule_ids=None):
+    from prose_scan import InputError, LIMITATIONS, Unsupported, snapshot
     if language not in ("en", "zh-Hans"):
         return {"status": "unsupported", "language": language, "findings": [],
                 "error": "Literal candidate detection supports en and zh-Hans only."}
@@ -108,6 +108,7 @@ def detect(text, language, rule_ids=None):
 
 
 def scan_file(path, language, rule_ids=None):
+    from prose_scan import InputError, read_utf8
     source = read_utf8(path)
     raw = source.encode("utf-8")
     evidence = {"source": {"kind": "stdin" if str(path) == "-" else "file",
@@ -137,7 +138,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         result = scan_file(args.file, args.language, args.rule)
-    except (InputError, OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError) as exc:
         result = {"status": "error", "error": str(exc)}
     emit(result)
     if result["status"] != "ok":

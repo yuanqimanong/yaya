@@ -15,6 +15,9 @@ import tempfile
 import uuid
 import zipfile
 
+from language_tags import PackError, candidates, canonical_tag, pack_id
+from runtime_io import is_link, loads_unique
+
 CORE = Path(__file__).resolve().parents[1]
 FORMAT = 1
 CORE_MAJOR = 1
@@ -24,62 +27,13 @@ FIELDS = {"format_version", "id", "version", "core_major", "name", "license", "q
 MAX_FILE = 512 * 1024
 MAX_TOTAL = 2 * 1024 * 1024
 MAX_ARCHIVE = 8 * 1024 * 1024
-# CLDR parentLocales entries that differ from plain subtag truncation.
-PARENT_LOCALES = {"zh-Hant-MO": "zh-Hant-HK"}
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?", re.ASCII)
-
-
-class PackError(ValueError):
-    pass
-
-
-def canonical_tag(value: str) -> str:
-    """BCP 47 subset; no registry, extensions, private-use or grandfathered tags."""
-    parts = value.split("-")
-    if not re.fullmatch(r"[A-Za-z]{2,3}", parts[0]):
-        raise PackError("Expected a language tag such as fr, sr-Latn or es-419")
-    out = [parts.pop(0).lower()]
-    if parts and re.fullmatch(r"[A-Za-z]{4}", parts[0]):
-        out.append(parts.pop(0).title())
-    if parts and re.fullmatch(r"[A-Za-z]{2}|[0-9]{3}", parts[0]):
-        out.append(parts.pop(0).upper())
-    seen = set()
-    for part in parts:
-        if not re.fullmatch(r"[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3}", part) or part.lower() in seen:
-            raise PackError("Unsupported or duplicate BCP 47 subtag")
-        seen.add(part.lower())
-        out.append(part.lower())
-    return "-".join(out)
-
-
-def pack_id(value: str) -> str:
-    if canonical_tag(value) != value:
-        raise PackError("Pack IDs must use canonical language-Script-REGION casing")
-    return value
-
-
-def candidates(value: str) -> list[str]:
-    parts = canonical_tag(value).split("-")
-    result = ["-".join(parts)]
-    if parts[0] == "zh" and len(parts) > 1 and parts[1] in {"CN", "SG", "TW", "HK", "MO"}:
-        script = "Hans" if parts[1] in {"CN", "SG"} else "Hant"
-        parts.insert(1, script)
-    while parts:
-        tag = "-".join(parts)
-        for item in (tag, PARENT_LOCALES.get(tag)):
-            if item and item not in result:
-                result.append(item)
-        parts.pop()
-    return result
 
 
 def no_links(path: Path) -> None:
     for item in (path, *path.parents):
-        if item.is_symlink() or (hasattr(item, "is_junction") and item.is_junction()):
-            raise PackError(f"Symlink or junction is not allowed: {item}")
-        # Python 3.10 lacks Path.is_junction on Windows.
-        if item.exists() and getattr(item.lstat(), "st_file_attributes", 0) & 0x400:
-            raise PackError(f"Reparse point is not allowed: {item}")
+        if is_link(item):
+            raise PackError(f"Symlink, junction or reparse point is not allowed: {item}")
 
 
 def inside(path: Path, root: Path) -> Path:
@@ -91,14 +45,10 @@ def inside(path: Path, root: Path) -> Path:
 
 
 def strict_json(text: str, document: str = "pack.json") -> dict:
-    def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise PackError(f"Duplicate JSON key: {key}")
-            result[key] = value
-        return result
-    result = json.loads(text, object_pairs_hook=pairs)
+    try:
+        result = loads_unique(text)
+    except ValueError as exc:
+        raise PackError(str(exc)) from exc
     if not isinstance(result, dict):
         raise PackError(f"{document} must contain an object")
     return result
