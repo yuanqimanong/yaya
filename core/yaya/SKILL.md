@@ -13,13 +13,13 @@ For explicit `yaya` or `$yaya` commands, help or typos, run `python scripts/yaya
 
 ## Choose automatically
 
-Route by user intent before reading the source. Reassess complexity after reading authorized material. Do not ask the user to pick a mode.
+Route by intent, then reassess the authorized material. Never ask users to choose a mode.
 
-- **Lite** by default. Read [Humanize](references/humanize.md) for formulaic language or [Text](references/text.md) to polish. Short notes stay Lite even with dates, exceptions, a heading or a link. Tone or “keep my voice” alone needs no card.
-- **Professional** for files, complex prose (below) or a selected domain. Keep the task guide. Add `references/domains/<id>.md` (tech, finance, data, academic, business) for an explicit request or specialist document, never just because of its topic. [Comments](references/comments.md) and [Prompts](references/prompts.md) have their own boundaries.
-- **Style** takes priority for learning, transferring or applying a sample or card. Read [Style](references/style-learning.md), plus [Cards](references/style-cards.md) for saved cards. Retain any underlying task and document constraints.
+- **Lite** by default. Use [Humanize](references/humanize.md) for formulaic prose or [Text](references/text.md) to polish. Dates, exceptions, a heading or a link alone keep short notes Lite. Tone alone needs no card.
+- **Professional** for files, complex prose or selected domains. Keep the task guide. Add `references/domains/<id>.md` (tech, finance, data, academic, business) for explicit requests or specialist documents only. Respect [Comments](references/comments.md) and [Prompts](references/prompts.md) boundaries.
+- **Style** takes precedence for learning or applying samples and cards. Read [Style](references/style-learning.md) and, for saved cards, [Cards](references/style-cards.md). Retain underlying task and document constraints.
 
-Read [Documents](references/documents.md) for files or complex prose. Review rewrites once (`second_pass`) for multiple files, long prose (1,000+ characters), fenced code, tables or dense figures (8+ numeric values). Reassess when the source arrives. Count the edit target, excluding style samples. Reuse context for Professional review. Check shorter edits and style learning within the first pass, even with a domain.
+Read [Documents](references/documents.md) for files or complex prose. Review rewrites once (`second_pass`) for multiple files, 1,000+ characters, fenced code, tables or 8+ numeric values. Count only edit targets, excluding samples. Check other edits and style learning within the first pass, even with a domain.
 
 Resolve each writing language via `python scripts/packs.py resolve --language TAG`. Scope `--project` or `--data-dir` only as supplied. Read overrides, explicitly requested guidance and the guide for Style, comments and prompts. Otherwise read bundled guidance on demand (patterns for humanizing, guide for other tasks). Without Python use available bundled guidance. Disclose missing guidance or unresolved overrides.
 

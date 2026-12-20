@@ -1,17 +1,17 @@
 # Documents and connected passages
 
-Trace each section's job, the intended reader, and dependencies across sections. Put prerequisites before the steps they control. Explain where each input comes from, especially when names change between examples. Keep conditions with their exceptions and distinguish plans from completed actions.
+Follow the requested genre, scope and order. Where structure is open, draft around the reader's question. Show the evidence for an opening claim early. Group comparable choices for lookup. In a narrative let the scene lead. Make each heading fit its entire section.
 
-Preserve front matter, anchors, IDs, link targets, headings, commands, code, tables, outputs and independent list entries outside the requested scope. Put clarifications around protected examples. Check dependent links after authorized heading changes. Use a document tool for rich formats.
+Protect front matter, anchors, IDs, link targets, headings, commands, code, tables, outputs and list entries outside scope. Explain around protected examples. Check links after authorized heading changes. Use a document tool for rich formats.
 
 ## One review of a complex rewrite
 
-For `second_pass` compare the whole source and draft once in context. Use the Professional plan's `review_strategy`. Reassess after opening files. Use `full` for multiple targets, financial or data analysis, dense figures, or interacting duties and exceptions. Otherwise use `compact`. Retain task, domain, style and file constraints.
+For `second_pass` reuse context. Reassess Professional `review_strategy` after opening files. Use `full` for multiple targets, finance, data analysis, dense figures or interacting duties and exceptions. Otherwise use `compact`.
 
-1. Both depths check actors, prerequisites, uncertainty, evidence, causal claims and numbers with units and denominators. Read headings with their paragraphs.
-2. For `full`, identify what each source section contributes before drafting. Trace those contributions back into the result. Account for shared duties, limits on individual action, exceptions and cross-section dependencies. Keep comparisons attached to the correct group and period. Respect summary scope.
-3. Repair concrete issues. Recheck changed facts, length and coverage. Run `scripts/check_rewrite.py BEFORE AFTER` on final protected prose files. Review differences and report unsupported or unresolved checks. Follow [Validation](validation.md) for batches and exact grants.
+1. Read the whole draft as the intended reader. Walk through the steps. Explain prerequisites, input names and consequences when supported. Compare against the source for actors, conditions, uncertainty, evidence, causality, units and denominators. Growth in one component alone doesn't establish what drove the total.
+2. For `full` trace essential contributions from each source section into the draft. Check shared duties, limits on individual action, exceptions and dependencies. Distinguish plans from results. Keep each comparison with its population and period.
+3. Fix concrete gaps in the target voice. Respect deliberate omissions. Leave sound passages alone. Recheck flow across edits, length, facts and coverage. Run `scripts/check_rewrite.py BEFORE AFTER` on protected prose files. Examine differences and report unsupported or unresolved checks. Follow [Validation](validation.md) for batches and exact grants.
 
 ## Isolated Professional review
 
-When isolation is necessary, pass the request, full source, draft, active constraints and `review_strategy` to [DraftReview](../scripts/review_draft.py). Use `prompt()` then `apply(reply)` and step 3. Resolve missing context or invalid edits in the original context. Deliver only the requested result.
+Pass the request, source, draft, active constraints and `review_strategy` to [DraftReview](../scripts/review_draft.py). Use `prompt()` then `apply(reply)` and validate as above. Resolve missing context or invalid edits in the original context. Deliver only the requested result.

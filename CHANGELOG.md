@@ -11,6 +11,7 @@ First public release. This version includes the changes tested in local builds
 ### Editing and review
 
 - Choose full or compact Professional review based on targets, domain and the source. Report the reason in the plan.
+- Check openings, headings and instructions from the reader's perspective. Restore missing context in the requested voice and keep sound passages intact.
 - Trace obligations, exceptions and data comparisons in full review. Both depths preserve the existing delivery and validation rules.
 - Reuse the source and instructions during Professional review. Isolated reviewers can return only exact changes. Keep final checks and file permissions separate.
 - Route editing requests to Lite, Professional or Style. Keep read-only tasks separate.
@@ -24,8 +25,8 @@ First public release. This version includes the changes tested in local builds
 
 ### Validation and testing
 
-- Compare hybrid review with two earlier builds and direct editing in the
-  [five-article regression report](tests/evals/professional-1.3.0.md).
+- Compare the final build with 1.1.0 in a [two-round blind review](tests/evals/professional-1.3.0-final.md).
+  The [earlier comparison](tests/evals/professional-1.3.0.md) covers the initial candidate, two earlier builds and direct editing.
 - Add a separate eight-case writing suite with long document excerpts,
   multi-paragraph dependencies and bilingual style transfer.
 - Fixed first-line Markdown protections with UTF-8 BOM, overlapping inline

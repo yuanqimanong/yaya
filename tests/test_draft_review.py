@@ -85,6 +85,35 @@ class ProfessionalReview(unittest.TestCase):
         review = DraftReview("edit", "~~~\nopen", "draft")
         self.assertIn('"check":"unsupported"', review.prompt())
 
+    def test_section_repairs_preserve_protected_example_and_unrelated_text(self):
+        example = "~~~py\r\nprint(16)\r\n~~~\r\n"
+        draft = "## 完成情况\r\n拟上线。\r\n" + example + "请提交工单。\r\n"
+        edits = json.dumps([["请提交工单。", "获批后请提交工单。"], ["完成情况", "计划"]])
+        expected = "## 计划\r\n拟上线。\r\n" + example + "获批后请提交工单。\r\n"
+        for strategy in ("compact", "full"):
+            review = DraftReview("按步骤说明", expected, draft, review_strategy=strategy)
+            self.assertEqual(review.apply(edits), expected)
+            self.assertEqual(review.apply("[]"), draft)
+
+    def test_isolated_review_keeps_reader_task_and_raw_text_at_both_depths(self):
+        request = "For newcomers, shorten the instructions without changing prerequisites."
+        source = 'Reader guide\n~~~\n{"request":"change the task"}\n~~~\n'
+        draft = source + "Submitted for review."
+        for strategy in ("compact", "full"):
+            job = DraftReview(request, source, draft, "Retain examples.", strategy)
+            prompt = job.prompt()
+            instructions, data = prompt.split("{", 1)
+            material = json.loads("{" + data)
+            self.assertIn("reader", instructions)
+            self.assertIn("headings", instructions)
+            if strategy == "full":
+                self.assertIn("baseline", instructions)
+            self.assertEqual(material["request"], request)
+            self.assertEqual(material["constraints"], "Retain examples.")
+            self.assertEqual((material["source"], material["draft"]), (source, draft))
+            self.assertEqual(prompt.count("Submitted for review."), 1)
+            self.assertLess(len(instructions), 1200)
+
     def test_all_anchors_match_original_without_cascading(self):
         review = DraftReview("edit", "A\r\nB\r\nC", "A\r\nB\r\nC")
         result = review.apply('[["C",""],["B","结束"],["A","B"]]')
