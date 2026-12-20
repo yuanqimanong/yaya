@@ -1,93 +1,106 @@
 # Yaya · 牙牙学语
 
-[简体中文](README.md) · [Detailed usage (Chinese)](docs/usage.md) · [Install and update](INSTALL.md)
+[简体中文](README.md) · [Download v1.3.0](https://github.com/yuanqimanong/yaya/releases/tag/v1.3.0) · [Installation](INSTALL.md) · [Command reference](core/yaya/references/commands.md)
 
-Yaya is a writing Skill for AI assistants. It humanizes and polishes prose, checks claims against supplied evidence, edits code comments and prompts, and learns writing styles. On request, it can also review the text and any records you supply for evidence of AI involvement.
+Yaya is a writing and editing skill for AI assistants. Ask it to cut filler, organize a document around a reader's questions, or borrow the rhythm of a writing sample. It checks the revision against the original for numbers, conditions, responsibilities and uncertainty.
 
-Your current AI assistant does the editing. Local Python tools plan tasks, scan wording and check protected content. You need no extra model account, API key or background service. The core version in this tree is **1.3.0**.
-
-## Automatic editing modes
-
-Describe the job in your own words. **Lite** handles everyday edits. **Professional** selects guidance for a domain, file, technical task or complex document. It chooses a compact or full review for complex rewrites, with extra checks for figures, responsibilities and exceptions. **Style** learns from samples or applies a style card while preserving the target's facts and document constraints. Keeping your existing voice alone needs no card.
-
-Authorship assessment (`origin`) is a separate, on-request, read-only task. See [routing and review criteria](docs/usage.md#modes).
-
-## Start
-
-Ask a host that supports Skill installation:
-
-> Read https://github.com/yuanqimanong/yaya/blob/main/INSTALL.md and install the default Chinese/English core from main.
-
-Then use these commands in chat:
-
-```text
-$yaya --help
-$yaya human --domain tech --file README.md
-$yaya origin -- Paste the text to assess here.
-```
-
-The second command returns a revised draft. Add `--write` to edit the file instead. Plain requests work too: “Use Yaya to humanize this README for software developers and edit the file.”
-
-`$yaya` and `yaya` work in chat only; installation adds no shell command. For help in a terminal, run:
-
-```text
-python core/yaya/scripts/yaya.py --help
-```
-
-Run this from the repository root. From an installed `yaya/` directory, drop `core/yaya/`. Input files must be readable by the host. The helper prints Chinese help or a JSON task plan, `doctor` runs local diagnostics itself, and the host carries out every other task. See [invocation and file rules](docs/usage.md#start).
-
-## Capabilities
-
-| Need | Command | Result and detailed usage |
-| --- | --- | --- |
-| Humanize writing | `human` | Rewrite formulaic, repetitive or needlessly defensive passages; [usage](docs/usage.md#human) |
-| Polish prose | `polish` | Improve expression and structure for the reader; [usage](docs/usage.md#polish) |
-| Review without editing | `review` | Quote issues, explain them and suggest changes; [usage](docs/usage.md#review) |
-| Verify claims | `verify` | Report evidence and unresolved claims; [usage](docs/usage.md#verify) |
-| Edit code comments | `comment` | Ground ordinary comments in nearby code; select docstrings explicitly; [usage](docs/usage.md#comment) |
-| Edit prompts | `prompt` | Revise wording or downstream answer style; [usage](docs/usage.md#prompt) |
-| Learn a style | `style` | Extract a reusable card or revise a selected `--base` card and save a new version. [Usage](docs/usage.md#style) |
-| Review authorship evidence | `origin` | Explain the evidence for AI involvement and what remains uncertain. [Usage](docs/usage.md#origin) |
-| Scan wording locally | `scan` | Locate candidates using finite English/Chinese literal rules; [usage](docs/usage.md#scan) |
-| Compare drafts | `check` | Check protected content or Python ordinary-comment boundaries; [usage](docs/usage.md#check) |
-| Diagnose installation | `doctor` | Check local runtime files, syntax and resources; [usage](docs/usage.md#doctor) |
-
-Each command performs one task. Natural language can combine tasks: “Check the deployment guide against these sources, then polish the confirmed passages.” The [usage manual](docs/usage.md) lists every option, default, input and result, with examples. It is in Chinese; the [host command reference](core/yaya/references/commands.md) is in English.
-
-## What can Yaya tell me about AI involvement?
-
-```text
-$yaya origin --file article.md
-$yaya origin --file article.md --file revision-history.md
-$yaya help origin
-```
-
-The read-only `origin` review explains whether the evidence **leans AI-generated**, **leans human-written** or **is inconclusive**. Text alone usually leaves the question open. Drafts, revision history and generation records may help distinguish human writing, AI proofreading and AI generation. Yaya gives no AI percentage. A phrase flagged by `scan` cannot establish authorship. See [authorship assessment](core/yaya/references/authorship.md).
-
-## Remove unnecessary defensive wording
-
-```text
-$yaya human --focus direct --domain tech --file draft.md
-$yaya review --focus direct --file draft.md
-```
-
-`direct` handles only irrelevant contrasts, imagined objections and repeated qualifications. For example:
-
-> Before: This isn't about redefining collaboration. The directory adds department filtering.
+> **Draft**　We are currently in the process of rebuilding the search index. We expect this work to be completed by Thursday. During this period, users will continue to have access to search functionality.
 >
-> After: The directory adds department filtering.
+> **Example edit**　You can still search while we rebuild the index. We expect to finish by Thursday.
 
-Conditions that affect use stay, such as “Retry only after a connection timeout, at most twice.” The guidance works from context and applies equally to text from GPT, Opus, DeepSeek, Doubao or any other source; there are no model-brand presets. See [humanizing guidance](core/yaya/references/humanize.md).
+The edit puts the reader's question first. “Expect” keeps the date an estimate.
+
+## Install and try it
+
+Send this request in Codex chat to install the core with English and Simplified Chinese.
+
+```text
+$skill-installer Install https://github.com/yuanqimanong/yaya/tree/v1.3.0/core/yaya
+```
+
+For a manual install, download `yaya-core-1.3.0.zip` and `catalog.json` from the [v1.3.0 release](https://github.com/yuanqimanong/yaya/releases/tag/v1.3.0). Follow the [verification and installation steps](INSTALL.md#2-install-the-core). If you already have Yaya, see [updates and rollback](INSTALL.md#4-update-remove-or-roll-back).
+
+Try this in your next message. The `--` separator marks where the [command options end and the draft begins](docs/usage.md#start).
+
+```text
+$yaya human -- We are currently in the process of rebuilding the search index. We expect this work to be completed by Thursday. During this period, users will continue to have access to search functionality.
+```
+
+Plain requests work too. Try “Use Yaya to shorten this notice. Keep the estimated finish date and explain what users can still do.”
+
+Your AI assistant edits the text. Yaya needs no additional model account, API key or background service. Local helpers use the Python 3.10+ standard library to plan tasks, scan wording and check files.
+
+## Edit a file
+
+Choose one command and make sure the assistant can access the file.
+
+| Goal | Send in chat |
+| --- | --- |
+| See issues and reasons | `$yaya review --domain tech --file README.md` |
+| Get a revised draft and leave the file unchanged | `$yaya polish --domain tech --file README.md` |
+| Edit just the introduction in place | `$yaya polish --domain tech --file README.md --write -- Edit only the introduction. Keep commands and links intact.` |
+
+`--file` selects the input. `--write` requests an edit in place. Before a batch edit, Yaya keeps a copy of the current files, including uncommitted changes. See [file handling and permissions](docs/usage.md#files) in Chinese.
+
+## Pick a task
+
+| Goal | Command | What you get |
+| --- | --- | --- |
+| Cut filler | [`human`](docs/usage.md#human) | Tighter prose with less repetition. Use [`--focus direct`](core/yaya/references/humanize.md) for unnecessary rebuttals and qualifications |
+| Polish a draft | [`polish`](docs/usage.md#polish) | Wording and structure tailored to the audience, tone and subject |
+| Review without editing | [`review`](docs/usage.md#review) | Specific passages, the issues they raise and suggested changes |
+| Check claims | [`verify`](docs/usage.md#verify) | Evidence from code or named sources, with unresolved claims identified |
+| Edit code comments | [`comment`](docs/usage.md#comment) | Ordinary comments checked against nearby code. Select docstrings explicitly |
+| Improve a prompt | [`prompt`](docs/usage.md#prompt) | Clearer wording or a change to the style of answers the prompt requests |
+| Learn from a sample | [`style`](docs/usage.md#style) | A reusable style card that you can revise and save as a new version |
+| Assess authorship | [`origin`](docs/usage.md#origin) | A read-only review of the text, its history and the limits of the evidence |
+| Scan wording | [`scan`](docs/usage.md#scan) | Local rule matches and their locations for review |
+| Compare drafts | [`check`](docs/usage.md#check) | Differences in protected content or changes outside Python comment boundaries |
+| Check installation | [`doctor`](docs/usage.md#doctor) | A report on local files, syntax and resources |
+
+Use `$yaya --help` to list commands or `$yaya help origin` for one task. Help and the [full manual](docs/usage.md) are in Chinese. See the [English reference](core/yaya/references/commands.md) for options. Each command selects one task. To combine tasks, ask “Use Yaya to check the deployment guide against config.py, then polish the passages you could verify.”
+
+### Reuse a team's writing style
+
+Extract a style card from a sample and apply it to another draft. When you have feedback, use `--base` to revise the card. Replace the example paths with your own and choose a new file for `--save`.
+
+```text
+$yaya style --file sample.md --save team-style.md
+$yaya polish --style team-style.md --file draft.md
+$yaya style --base team-style.md --file feedback.md --save team-style-v2.md
+```
+
+The card describes sentence length, rhythm and narrative choices. Facts, opinions and experiences come from the target material. To keep your own voice, just ask.
+
+### Can Yaya tell whether AI wrote something?
+
+```text
+$yaya origin --file article.md --file revision-history.md -- The first file is the article. The second is its revision history.
+```
+
+If you only have the article, omit the second file and the explanation. Text alone usually leaves authorship unclear. Drafts, revision histories and generation records can help distinguish human writing, AI proofreading and AI generation. Yaya assesses authorship only on request. It explains whether the evidence **leans AI-generated**, **leans human-written** or **is inconclusive**. It gives no AI percentage. A phrase flagged by `scan` cannot establish authorship. See [authorship guidance](core/yaya/references/authorship.md).
+
+## How Yaya chooses review depth
+
+| Automatic mode | When it applies | What it does |
+| --- | --- | --- |
+| Lite | Messages, notices and short updates | Trims filler while keeping conditions and consequences clear |
+| Professional | Files, specialist writing, complex prose, code comments and prompts | Loads task guidance and chooses a compact or full review for prose that needs a second pass |
+| Style | Learning from samples or applying a style card | Transfers writing habits while preserving the target's facts and document constraints |
+
+Both reviews compare the complete source and draft. A **compact review** checks facts, figures and whether readers can follow the steps. A **full review** also traces responsibilities, prerequisites, exceptions and comparisons across sections. It applies to multiple files, financial or data analysis, documents with many numbers and overlapping responsibilities. See the [review criteria](core/yaya/references/documents.md). The [selection rules](docs/usage.md#modes) and [five-article evaluation](tests/evals/professional-1.3.0-final.md) are in Chinese.
 
 ## Domains and languages
 
-| Domain ID | Suitable material | Relationships to preserve |
+Choose the audience, tone, language and domain independently. All five [domain guides](core/yaya/references/domains.md) are experimental.
+
+| Domain | Examples | What Yaya checks |
 | --- | --- | --- |
-| `tech` | READMEs, APIs, operations, incidents, comments | Interfaces, prerequisites, defaults, effective settings and completion state |
-| `finance` | Financial results, metrics, investor communication | Currency, period, metric basis, comparisons, forecasts and risk |
-| `data` | Experiments, surveys, dashboards, analysis | Samples, denominators, windows, missing values, association and causation |
-| `academic` | Abstracts, methods, results, discussion, reviews | Study design, attribution, evidence strength and limitations |
-| `business` | Emails, updates, proposals, customer notices | Owners, dates, prices, approvals, delivery conditions and commitments |
+| `tech` | READMEs, APIs, runbooks | Prerequisites, interfaces, defaults and actual configuration |
+| `finance` | Earnings reports, operating metrics | Currency, reporting period, comparisons, forecasts and risk |
+| `data` | Surveys, experiments, analysis | Samples, denominators, time windows, association and causation |
+| `academic` | Abstracts, methods, literature reviews | Study design, attribution, evidence strength and limitations |
+| `business` | Emails, proposals, customer notices | Owners, approvals, prices and delivery commitments |
 
 ```text
 $yaya domains
@@ -95,9 +108,7 @@ $yaya domains finance
 $yaya polish --domain finance --audience "general readers" --tone concise --file report.md
 ```
 
-Domain, audience, tone and language are chosen separately. All five profiles are `experimental`; the [domain guidance](core/yaya/references/domains.md) explains their coverage and evidence limits.
-
-The core bundles **Simplified Chinese `zh-Hans`** and **English `en`**. Install other languages as needed:
+The core includes Simplified Chinese `zh-Hans` and English `en`. Local `scan` rules cover these two languages. [Install additional language packs](INSTALL.md#3-add-a-requested-language) as needed.
 
 | Language | ID | Language | ID |
 | --- | --- | --- | --- |
@@ -107,27 +118,20 @@ The core bundles **Simplified Chinese `zh-Hans`** and **English `en`**. Install 
 | Korean | `ko` | Arabic (right to left) | `ar` |
 | French | `fr` | | |
 
-Taiwan and Hong Kong differ in vocabulary, character forms and register, so each has its own pack and neither stands in for the other; `zh-MO` uses the Hong Kong pack. Every pack is experimental editorial guidance. The local `scan` rules cover only Simplified Chinese and English. See [language-pack installation](INSTALL.md#3-add-a-requested-language).
+All language packs offer experimental guidance. Taiwan and Hong Kong have separate packs for local vocabulary and usage. Neither substitutes for the other. `zh-MO` uses the Hong Kong pack.
 
-## Documentation
+## Local tools and development
 
-| Document | Contents |
-| --- | --- |
-| [Usage manual](docs/usage.md) | Every command and option, defaults, inputs, outputs and common errors (Chinese) |
-| [Workflows](docs/workflows.md) | Technical verification, financial editing and style reuse (Chinese) |
-| [Local tools](docs/local-tools.md) | Scans, checks, docstring grants, batch evidence and exit codes (Chinese) |
-| [Install and update](INSTALL.md) | Core and pack installation, checks, updates, removal and rollback |
-| [Design](docs/design.md) / [Contributing](CONTRIBUTING.md) | Architecture, extension and development checks |
-| [Tests](tests/README.md) | Local helper and release tests, plus 24 English and Chinese writing cases |
-| [Language-pack specification](docs/language-pack-spec.md) | Format, resolution and language contributions |
-
-Run development checks from the repository root with Python 3.10+:
+`$yaya` and `yaya` are chat commands. Installation adds nothing to your shell's PATH. From the repository root, run these commands to see help, run the tests and build release files.
 
 ```text
+python core/yaya/scripts/yaya.py --help
 python -m unittest discover -s tests -v
 python scripts/build_release.py
 ```
 
-Builds go to `dist/`. Local tools use only the Python standard library. File edits keep a recoverable original or diff. A passing mechanical check does not settle meaning or readability; read the result as well.
+The build writes to `dist/`. From an installed `yaya/` directory, use `python scripts/yaya.py --help`. Editing commands in the terminal print a task plan for the assistant to carry out. Mechanical checks flag differences. Read the result for meaning and flow before delivery.
 
-[MIT License](LICENSE)
+The [writing evaluations](tests/README.md) include 24 core cases and 8 extended cases. Unit tests run without calling a model to grade the writing.
+
+[Workflows](docs/workflows.md) · [Local tools](docs/local-tools.md) · [Design](docs/design.md) · [Language pack format](docs/language-pack-spec.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
